@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+.uv-cache/
+
+# Raw downloaded reference caches (reproducible via scripts/build_rules.py)
+.cache/
+data/raw/
+data/downloads/
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.bam
+*.bam.bai
+*.cram
+*.cram.crai
+
+# Run outputs (local temporary runs)
+runs/
+output/
+*.tmp
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp

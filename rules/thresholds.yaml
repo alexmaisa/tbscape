@@ -1,0 +1,46 @@
+schema_version: "1.0.0"
+
+qc:
+  pass_median_depth: 30.0
+  caution_median_depth: 15.0
+  pass_breadth_10x_pct: 95.0
+  caution_breadth_10x_pct: 85.0
+  min_kraken_mtbc_pct: 90.0
+
+heteroresistance:
+  fixed_min_vaf: 0.75
+  fixed_min_ad_alt: 5
+  fixed_min_dp: 10
+  major_min_vaf: 0.20
+  major_min_ad_alt: 5
+  major_min_dp: 20
+  minor_min_vaf: 0.03
+  minor_min_ad_alt: 5
+  minor_min_dp: 50
+  minor_min_mean_bq: 20.0
+  minor_min_mean_mq: 20.0
+  require_bidirectional_strand_when_present: true
+  oxidative_damage_min_minor_gt_ca: 10
+  oxidative_damage_min_gt_ca_fraction: 0.70
+
+epistasis:
+  rv0678_mmpl5_fixed_lof_min_vaf: 0.75
+  rv0678_mmpl5_vaf_tolerance: 0.10
+
+deletion_audit:
+  window_size_bp: 50
+  window_step_bp: 10
+  flank_size_bp: 1000
+  low_depth_ratio: 0.15
+  subclonal_upper_ratio: 0.55
+  complete_deletion_cds_fraction: 0.80
+  complete_deletion_raw_depth_cutoff: 5.0
+  flank_intact_min_ratio: 0.60
+  partial_deletion_min_bp: 50
+  partial_deletion_min_cds_fraction: 0.10
+  subclonal_deletion_min_bp: 100
+
+transmission_clustering:
+  # Walker et al., Lancet Infectious Diseases (2013)
+  direct_recent_max_snps: 5
+  plausible_cluster_max_snps: 12

@@ -1,0 +1,194 @@
+schema_version: 1.0.0
+assays:
+  xpert_mtb_rif_classic:
+    display_name: Xpert MTB/RIF Classic
+    drugs_covered:
+    - rifampicin
+    practical_vaf_lod: 0.5
+    targets:
+    - id: rpoB_RRDR_A_E
+      gene: rpoB
+      coord_type: codon
+      start: 426
+      end: 452
+      drugs:
+      - rifampicin
+      note: 81-bp RRDR (H37Rv 426-452; E. coli 507-533), probes A-E.
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 761082
+      genomic_end_1based: 761162
+  xpert_mtb_rif_ultra:
+    display_name: Xpert MTB/RIF Ultra
+    drugs_covered:
+    - rifampicin
+    practical_vaf_lod: 0.2
+    targets:
+    - id: rpoB1
+      gene: rpoB
+      coord_type: codon
+      start: 426
+      end: 435
+      drugs:
+      - rifampicin
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 761082
+      genomic_end_1based: 761111
+    - id: rpoB2
+      gene: rpoB
+      coord_type: codon
+      start: 433
+      end: 443
+      drugs:
+      - rifampicin
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 761103
+      genomic_end_1based: 761135
+    - id: rpoB3
+      gene: rpoB
+      coord_type: codon
+      start: 441
+      end: 450
+      drugs:
+      - rifampicin
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 761127
+      genomic_end_1based: 761156
+    - id: rpoB4
+      gene: rpoB
+      coord_type: codon
+      start: 448
+      end: 452
+      drugs:
+      - rifampicin
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 761148
+      genomic_end_1based: 761162
+  xpert_mtb_xdr:
+    display_name: Xpert MTB/XDR
+    drugs_covered:
+    - isoniazid
+    - ethionamide
+    - fluoroquinolones
+    - amikacin
+    - kanamycin
+    - capreomycin
+    practical_vaf_lod: 0.2
+    targets:
+    - id: inhA_promoter
+      gene: fabG1
+      coord_type: upstream_nt
+      start: -32
+      end: -1
+      drugs:
+      - isoniazid
+      - ethionamide
+      note: WHO 2nd Ed. inhA c.-777 promoter region.
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 1673408
+      genomic_end_1based: 1673439
+    - id: katG_311_319
+      gene: katG
+      coord_type: codon
+      start: 311
+      end: 319
+      drugs:
+      - isoniazid
+      note: Covers S315 hotspot only; misses non-315 LoF and remote deletions.
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 2155155
+      genomic_end_1based: 2155181
+    - id: fabG1_cds
+      gene: fabG1
+      coord_type: codon
+      start: 199
+      end: 210
+      drugs:
+      - isoniazid
+      note: WHO 2nd Ed. inhA c.-154 region (includes fabG1 p.Leu203Leu).
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 1674034
+      genomic_end_1based: 1674069
+    - id: oxyR_ahpC_igr
+      gene: ahpC
+      coord_type: upstream_nt
+      start: -50
+      end: -5
+      drugs:
+      - isoniazid
+      note: Indirect/compensatory surrogate promoter region upstream of ahpC.
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 2726143
+      genomic_end_1based: 2726188
+    - id: gyrA_qrdr
+      gene: gyrA
+      coord_type: codon
+      start: 87
+      end: 95
+      drugs:
+      - fluoroquinolones
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 7560
+      genomic_end_1based: 7586
+    - id: gyrB_qrdr
+      gene: gyrB
+      coord_type: codon
+      start: 493
+      end: 505
+      drugs:
+      - fluoroquinolones
+      note: Camus (2002) H37Rv numbering 493-505 (Cepheid insert legacy 531-544).
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 6716
+      genomic_end_1based: 6754
+    - id: rrs_1396_1417
+      gene: rrs
+      coord_type: transcript_nt
+      start: 1396
+      end: 1417
+      drugs:
+      - amikacin
+      - kanamycin
+      - capreomycin
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 1473241
+      genomic_end_1based: 1473262
+    - id: eis_promoter
+      gene: eis
+      coord_type: upstream_nt
+      start: -42
+      end: -6
+      drugs:
+      - kanamycin
+      - amikacin
+      genomic_chrom: NC_000962.3
+      genomic_start_1based: 2715338
+      genomic_end_1based: 2715374
+structural_blind_spots:
+  bpalm_drugs:
+  - bedaquiline
+  - clofazimine
+  - linezolid
+  - pretomanid
+  - delamanid
+  bpalm_genes_absent_from_xpert_xdr:
+  - Rv0678
+  - mmpL5
+  - mmpS5
+  - atpE
+  - pepQ
+  - Rv1979c
+  - rplC
+  - rrl
+  - ddn
+  - fbiA
+  - fbiB
+  - fbiC
+  - fbiD
+  - fgd1
+  etha_absent_from_xpert_xdr:
+    gene: ethA
+    drug: ethionamide
+    note: Xpert MTB/XDR interrogates zero positions in ethA (Rv3854c).
+  other_untargeted_genes:
+    pncA: pyrazinamide
+    gid: streptomycin

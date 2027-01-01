@@ -1,0 +1,107 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tbscape"
+version = "1.0.0"
+description = "Deterministic, offline Python CLI and library for auditing Mycobacterium tuberculosis WGS diagnostic escape, large deletions, epistasis, and compensatory mutations."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.12"
+authors = [
+    { name = "Benny Alexander Maisa", email = "alexmaisa@fk.unp.ac.id" },
+]
+keywords = [
+    "mycobacterium-tuberculosis",
+    "bioinformatics",
+    "antimicrobial-resistance",
+    "wgs",
+    "diagnostic-escape",
+    "epistasis",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "pydantic>=2.9,<3",
+    "typer>=0.15,<1",
+    "pyyaml>=6.0,<7",
+]
+
+[project.optional-dependencies]
+bam = ["pysam>=0.22"]
+ui = ["streamlit>=1.40"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "types-PyYAML>=6.0",
+]
+
+[project.scripts]
+tbscape = "tbscape.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/alexmaisa/tbscape"
+Repository = "https://github.com/alexmaisa/tbscape"
+Documentation = "https://github.com/alexmaisa/tbscape/blob/main/docs/methodology.md"
+Issues = "https://github.com/alexmaisa/tbscape/issues"
+Changelog = "https://github.com/alexmaisa/tbscape/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tbscape"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"rules/compensatory_loci.yaml" = "tbscape/_rules/compensatory_loci.yaml"
+"rules/diagnostic_panels.yaml" = "tbscape/_rules/diagnostic_panels.yaml"
+"rules/manifest.json" = "tbscape/_rules/manifest.json"
+"rules/mask_regions_h37rv.bed" = "tbscape/_rules/mask_regions_h37rv.bed"
+"rules/mtb_loci_cds_h37rv.bed" = "tbscape/_rules/mtb_loci_cds_h37rv.bed"
+"rules/mtb_loci_h37rv.bed" = "tbscape/_rules/mtb_loci_h37rv.bed"
+"rules/mtb_loci_h37rv.yaml" = "tbscape/_rules/mtb_loci_h37rv.yaml"
+"rules/mtb_loci_seqs.json" = "tbscape/_rules/mtb_loci_seqs.json"
+"rules/neutral_exclusions.yaml" = "tbscape/_rules/neutral_exclusions.yaml"
+"rules/nomenclature_aliases.yaml" = "tbscape/_rules/nomenclature_aliases.yaml"
+"rules/thresholds.yaml" = "tbscape/_rules/thresholds.yaml"
+"rules/who_expert_rules.yaml" = "tbscape/_rules/who_expert_rules.yaml"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/rules",
+    "/tests",
+    "/LICENSE",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/CITATION.cff",
+    "/pyproject.toml",
+]
+exclude = [
+    "rules/who_catalogue_v2.tsv.gz",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

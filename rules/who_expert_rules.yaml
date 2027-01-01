@@ -1,0 +1,105 @@
+schema_version: "1.0.0"
+catalogue_reference: "WHO Catalogue of mutations in M. tuberculosis complex, 2nd edition (2023)"
+
+who_groups:
+  1:
+    label: "Group_1_Assoc_w_R"
+    default_call: "RESISTANT"
+  2:
+    label: "Group_2_Interim"
+    default_call: "RESISTANT_INTERIM"
+  3:
+    label: "Group_3_Uncertain"
+    default_call: "UNCERTAIN_MONITORED"
+  4:
+    label: "Group_4_Not_Assoc_Interim"
+    default_call: "SUSCEPTIBLE_INTERIM"
+  5:
+    label: "Group_5_Not_Assoc_w_R"
+    default_call: "SUSCEPTIBLE_BENIGN"
+
+# Rule 1: Tier 1 Loss-of-Function (LoF) rule.
+# Applies only to validated non-essential prodrug activators or efflux repressors.
+lof_consequences:
+  - "frameshift"
+  - "stop_gained"
+  - "start_lost"
+  - "large_deletion"
+  - "feature_ablation"
+
+tier1_lof_genes:
+  katG: ["isoniazid"]
+  pncA: ["pyrazinamide"]
+  ethA: ["ethionamide"]
+  gid: ["streptomycin"]
+  tlyA: ["capreomycin"]
+  Rv0678: ["bedaquiline", "clofazimine"]
+  ddn: ["pretomanid", "delamanid"]
+  fbiA: ["pretomanid", "delamanid"]
+  fbiB: ["pretomanid", "delamanid"]
+  fbiC: ["pretomanid", "delamanid"]
+  fbiD: ["pretomanid", "delamanid"]
+  fgd1: ["pretomanid", "delamanid"]
+
+# Genes explicitly excluded from Tier 1 LoF automatic resistance grading.
+essential_or_non_lof_genes:
+  - "rpoB"
+  - "rpoA"
+  - "rpoC"
+  - "gyrA"
+  - "gyrB"
+  - "atpE"
+  - "rplC"
+  - "rrs"
+  - "rrl"
+  - "inhA"
+  - "fabG1"
+  - "eis"
+  - "ahpC"
+
+# Rule 2: VAF-aware epistasis override for Rv0678 (mmpR5) vs mmpL5/mmpS5 efflux pump.
+epistasis_rules:
+  - id: "WHO_V2_RV0678_MMPL5_MMPS5"
+    drugs: ["bedaquiline", "clofazimine"]
+    primary_gene: "Rv0678"
+    suppressor_genes: ["mmpL5", "mmpS5"]
+    suppressor_consequences:
+      - "frameshift"
+      - "stop_gained"
+      - "start_lost"
+      - "large_deletion"
+      - "feature_ablation"
+    non_overridden_genes: ["atpE"]
+    note: >-
+      Overrides Rv0678 resistance to EPISTATICALLY_SUSCEPTIBLE only when
+      mmpL5/mmpS5 LoF is a complete deletion or clonally fixed relative to
+      Rv0678 VAF; otherwise emits EPISTASIS_AMBIGUOUS_HETEROGENEOUS.
+
+# Rule 3: Borderline / disputed rpoB mutations (canonical H37Rv numbering).
+borderline_rpob_mutations:
+  - "p.Leu430Pro"
+  - "p.Asp435Tyr"
+  - "p.His445Leu"
+  - "p.His445Asn"
+  - "p.His445Ser"
+  - "p.Leu452Pro"
+  - "p.Ile491Phe"
+
+# Monitored BPaL/BPaLM resistance genes (retain Group 3 uncertain variants).
+bpalm_genes:
+  - "Rv0678"
+  - "mmpL5"
+  - "mmpS5"
+  - "atpE"
+  - "pepQ"
+  - "Rv1979c"
+  - "rplC"
+  - "rrl"
+  - "ddn"
+  - "fbiA"
+  - "fbiB"
+  - "fbiC"
+  - "fbiD"
+  - "fgd1"
+  - "gyrA"
+  - "gyrB"

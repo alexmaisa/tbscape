@@ -1,0 +1,370 @@
+schema_version: 1.0.0
+reference_accession: NC_000962.3
+genome_length_bp: 4411532
+flank_bp: 1000
+loci:
+  rpoB:
+    gene: rpoB
+    locus_tag: Rv0667
+    chrom: NC_000962.3
+    start: 759807
+    end: 763325
+    strand: +
+    length_bp: 3519
+    feature: CDS
+    role: essential_target
+    drugs:
+    - rifampicin
+  rpoC:
+    gene: rpoC
+    locus_tag: Rv0668
+    chrom: NC_000962.3
+    start: 763370
+    end: 767320
+    strand: +
+    length_bp: 3951
+    feature: CDS
+    role: compensatory
+    drugs:
+    - rifampicin
+  rpoA:
+    gene: rpoA
+    locus_tag: Rv3457c
+    chrom: NC_000962.3
+    start: 3877464
+    end: 3878507
+    strand: '-'
+    length_bp: 1044
+    feature: CDS
+    role: compensatory
+    drugs:
+    - rifampicin
+  katG:
+    gene: katG
+    locus_tag: Rv1908c
+    chrom: NC_000962.3
+    start: 2153889
+    end: 2156111
+    strand: '-'
+    length_bp: 2223
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - isoniazid
+  fabG1:
+    gene: fabG1
+    locus_tag: Rv1483
+    chrom: NC_000962.3
+    start: 1673440
+    end: 1674183
+    strand: +
+    length_bp: 744
+    feature: CDS
+    role: operon_promoter
+    drugs:
+    - isoniazid
+    - ethionamide
+  inhA:
+    gene: inhA
+    locus_tag: Rv1484
+    chrom: NC_000962.3
+    start: 1674202
+    end: 1675011
+    strand: +
+    length_bp: 810
+    feature: CDS
+    role: essential_target
+    drugs:
+    - isoniazid
+    - ethionamide
+  ahpC:
+    gene: ahpC
+    locus_tag: Rv2428
+    chrom: NC_000962.3
+    start: 2726193
+    end: 2726780
+    strand: +
+    length_bp: 588
+    feature: CDS
+    role: compensatory
+    drugs:
+    - isoniazid
+  pncA:
+    gene: pncA
+    locus_tag: Rv2043c
+    chrom: NC_000962.3
+    start: 2288681
+    end: 2289241
+    strand: '-'
+    length_bp: 561
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pyrazinamide
+  ethA:
+    gene: ethA
+    locus_tag: Rv3854c
+    chrom: NC_000962.3
+    start: 4326004
+    end: 4327473
+    strand: '-'
+    length_bp: 1470
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - ethionamide
+  gid:
+    gene: gid
+    locus_tag: Rv3919c
+    chrom: NC_000962.3
+    start: 4407528
+    end: 4408202
+    strand: '-'
+    length_bp: 675
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - streptomycin
+  gyrA:
+    gene: gyrA
+    locus_tag: Rv0006
+    chrom: NC_000962.3
+    start: 7302
+    end: 9818
+    strand: +
+    length_bp: 2517
+    feature: CDS
+    role: essential_target
+    drugs:
+    - fluoroquinolones
+  gyrB:
+    gene: gyrB
+    locus_tag: Rv0005
+    chrom: NC_000962.3
+    start: 5240
+    end: 7267
+    strand: +
+    length_bp: 2028
+    feature: CDS
+    role: essential_target
+    drugs:
+    - fluoroquinolones
+  rrs:
+    gene: rrs
+    locus_tag: Rvnr01
+    chrom: NC_000962.3
+    start: 1471846
+    end: 1473382
+    strand: +
+    length_bp: 1537
+    feature: rRNA
+    role: rrna_target
+    drugs:
+    - amikacin
+    - kanamycin
+    - capreomycin
+    - streptomycin
+  eis:
+    gene: eis
+    locus_tag: Rv2416c
+    chrom: NC_000962.3
+    start: 2714124
+    end: 2715332
+    strand: '-'
+    length_bp: 1209
+    feature: CDS
+    role: promoter_modifier
+    drugs:
+    - kanamycin
+    - amikacin
+  tlyA:
+    gene: tlyA
+    locus_tag: Rv1694
+    chrom: NC_000962.3
+    start: 1917940
+    end: 1918746
+    strand: +
+    length_bp: 807
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - capreomycin
+  Rv0678:
+    gene: Rv0678
+    locus_tag: Rv0678
+    chrom: NC_000962.3
+    start: 778990
+    end: 779487
+    strand: +
+    length_bp: 498
+    feature: CDS
+    role: efflux_repressor
+    drugs:
+    - bedaquiline
+    - clofazimine
+  mmpS5:
+    gene: mmpS5
+    locus_tag: Rv0677c
+    chrom: NC_000962.3
+    start: 778477
+    end: 778905
+    strand: '-'
+    length_bp: 429
+    feature: CDS
+    role: efflux_pump
+    drugs:
+    - bedaquiline
+    - clofazimine
+  mmpL5:
+    gene: mmpL5
+    locus_tag: Rv0676c
+    chrom: NC_000962.3
+    start: 775586
+    end: 778480
+    strand: '-'
+    length_bp: 2895
+    feature: CDS
+    role: efflux_pump
+    drugs:
+    - bedaquiline
+    - clofazimine
+  atpE:
+    gene: atpE
+    locus_tag: Rv1305
+    chrom: NC_000962.3
+    start: 1461045
+    end: 1461290
+    strand: +
+    length_bp: 246
+    feature: CDS
+    role: essential_target
+    drugs:
+    - bedaquiline
+  pepQ:
+    gene: pepQ
+    locus_tag: Rv2535c
+    chrom: NC_000962.3
+    start: 2859300
+    end: 2860418
+    strand: '-'
+    length_bp: 1119
+    feature: CDS
+    role: modifier
+    drugs:
+    - bedaquiline
+    - clofazimine
+  Rv1979c:
+    gene: Rv1979c
+    locus_tag: Rv1979c
+    chrom: NC_000962.3
+    start: 2221719
+    end: 2223164
+    strand: '-'
+    length_bp: 1446
+    feature: CDS
+    role: modifier
+    drugs:
+    - clofazimine
+    - bedaquiline
+  rplC:
+    gene: rplC
+    locus_tag: Rv0701
+    chrom: NC_000962.3
+    start: 800809
+    end: 801462
+    strand: +
+    length_bp: 654
+    feature: CDS
+    role: essential_target
+    drugs:
+    - linezolid
+  rrl:
+    gene: rrl
+    locus_tag: Rvnr02
+    chrom: NC_000962.3
+    start: 1473658
+    end: 1476795
+    strand: +
+    length_bp: 3138
+    feature: rRNA
+    role: rrna_target
+    drugs:
+    - linezolid
+  ddn:
+    gene: ddn
+    locus_tag: Rv3547
+    chrom: NC_000962.3
+    start: 3986844
+    end: 3987299
+    strand: +
+    length_bp: 456
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pretomanid
+    - delamanid
+  fbiA:
+    gene: fbiA
+    locus_tag: Rv3261
+    chrom: NC_000962.3
+    start: 3640543
+    end: 3641538
+    strand: +
+    length_bp: 996
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pretomanid
+    - delamanid
+  fbiB:
+    gene: fbiB
+    locus_tag: Rv3262
+    chrom: NC_000962.3
+    start: 3641535
+    end: 3642881
+    strand: +
+    length_bp: 1347
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pretomanid
+    - delamanid
+  fbiC:
+    gene: fbiC
+    locus_tag: Rv1173
+    chrom: NC_000962.3
+    start: 1302931
+    end: 1305501
+    strand: +
+    length_bp: 2571
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pretomanid
+    - delamanid
+  fbiD:
+    gene: fbiD
+    locus_tag: Rv2983
+    chrom: NC_000962.3
+    start: 3339118
+    end: 3339762
+    strand: +
+    length_bp: 645
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pretomanid
+    - delamanid
+  fgd1:
+    gene: fgd1
+    locus_tag: Rv0407
+    chrom: NC_000962.3
+    start: 490783
+    end: 491793
+    strand: +
+    length_bp: 1011
+    feature: CDS
+    role: prodrug_activator
+    drugs:
+    - pretomanid
+    - delamanid

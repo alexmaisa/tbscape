@@ -1,0 +1,69 @@
+schema_version: "1.0.0"
+
+canonical_chromosome: "NC_000962.3"
+chromosome_aliases:
+  - "NC_000962.3"
+  - "AL123456.3"
+  - "Chromosome"
+  - "gi|448814763|ref|NC_000962.3|"
+  - "MT_H37RV_BSD_V1"
+  - "chr1"
+
+# Three mandatory nomenclature normalization contracts.
+rpob_numbering:
+  canonical_system: "H37Rv (NC_000962.3 / WHO 2nd Ed.)"
+  legacy_system: "E. coli"
+  rrdr_canonical_codons: [426, 452]
+  rrdr_legacy_codons: [507, 533]
+  legacy_to_canonical_offset: -81
+  known_aliases:
+    S531L: "p.Ser450Leu"
+    S531W: "p.Ser450Trp"
+    H526Y: "p.His445Tyr"
+    H526D: "p.His445Asp"
+    H526L: "p.His445Leu"
+    H526N: "p.His445Asn"
+    H526S: "p.His445Ser"
+    D516V: "p.Asp435Val"
+    D516Y: "p.Asp435Tyr"
+    L511P: "p.Leu430Pro"
+    L533P: "p.Leu452Pro"
+    I572F: "p.Ile491Phe"
+    V251F: "p.Val170Phe"
+    F514F: "p.Phe433Phe"
+
+gyrb_numbering:
+  canonical_system: "H37Rv Camus (2002) / WHO 2nd Ed."
+  legacy_system: "Cole (1998) / Cepheid Xpert MTB/XDR package insert"
+  qrdr_canonical_codons: [493, 505]
+  qrdr_legacy_codons: [531, 544]
+  legacy_to_canonical_offset: -39
+  known_aliases:
+    D500N: "p.Asp461Asn"
+    N538D: "p.Asn499Asp"
+    E540D: "p.Glu501Asp"
+
+# CRITICAL: Two distinct physical mutations in the fabG1-inhA operon.
+# Never conflate inhA c.-777C>T with inhA c.-154G>A.
+fabg1_inha_distinct_mutations:
+  - canonical_gene: "inhA"
+    canonical_hgvs: "c.-777C>T"
+    description: "Classic inhA promoter mutation located 15 bp upstream of fabG1"
+    aliases:
+      - "fabG1:c.-15C>T"
+      - "fabG1 c.-15C>T"
+      - "inhA:c.-15C>T"
+      - "inhA -15C>T"
+      - "mabA:c.-15C>T"
+    xpert_xdr_target: "inhA_promoter"
+
+  - canonical_gene: "inhA"
+    canonical_hgvs: "c.-154G>A"
+    description: "Alternative internal promoter / synonymous fabG1 codon 203 mutation"
+    aliases:
+      - "fabG1:p.Leu203Leu"
+      - "fabG1 p.Leu203Leu"
+      - "fabG1:L203L"
+      - "fabG1:c.609G>A"
+      - "fabG1 c.609G>A"
+    xpert_xdr_target: "fabG1_cds"

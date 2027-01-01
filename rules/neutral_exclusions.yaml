@@ -1,0 +1,26 @@
+schema_version: "1.0.0"
+note: >-
+  Vertically inherited neutral lineage-defining polymorphisms in compensatory
+  or resistance-adjacent loci that must be excluded from compensatory reporting
+  (Comas et al., Nature Genetics 2012).
+
+excluded_neutral_markers:
+  rpoC:
+    # Classic lineage-associated non-compensatory polymorphism in MTBC
+    - variant: "p.Ala542Ala"
+      lineage_note: "Synonymous polymorphism"
+    - variant: "p.Pro1040Pro"
+      lineage_note: "Synonymous lineage marker"
+    - variant: "p.Gly594Gly"
+      lineage_note: "Synonymous variant"
+  rpoA: []
+  ahpC:
+    - variant: "c.-88G>A"
+      lineage_note: "Common neutral polymorphism across susceptible and resistant strains"
+
+# Natural non-H37Rv lineage polymorphisms located inside rapid assay probe windows
+# that must be tracked via warning flag rather than noisy FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT.
+probe_neutral_lineage_markers:
+  gyrA:
+    - variant: "p.Ser95Thr"
+      lineage_note: "Natural non-H37Rv polymorphism at gyrA codon 95 inside QRDR"

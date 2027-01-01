@@ -1,0 +1,53 @@
+schema_version: "1.0.0"
+reference: "Comas et al., Nature Genetics (2012) 44:106-110"
+
+# Variants listed here NEVER contribute to direct rifampicin or isoniazid resistance calls.
+# They are reported strictly in the separate compensatory stratification track.
+paired_primary_requirements:
+  rpoA: "rpoB"
+  rpoC: "rpoB"
+  ahpC: "katG"
+
+# Confirmed homoplastic / RNAP subunit-interface compensatory mutations (Tier 1).
+tier1_confirmed_mutations:
+  rpoA:
+    - "p.Gly31Ser"
+    - "p.Gly31Ala"
+    - "p.Pro155Arg"
+    - "p.Thr187Ala"
+    - "p.Thr187Asn"
+    - "p.Thr187Pro"
+    - "p.Asp189Gly"
+    - "p.Val183Gly"
+    - "p.Arg186Cys"
+  rpoC:
+    - "p.Val431Met"
+    - "p.Gly432Ala"
+    - "p.Gly433Arg"
+    - "p.Pro434Arg"
+    - "p.Pro434Thr"
+    - "p.Val483Ala"
+    - "p.Val483Gly"
+    - "p.Asp485Asn"
+    - "p.Asp485Tyr"
+    - "p.Ile491Thr"
+    - "p.Ile491Val"
+    - "p.Leu516Pro"
+    - "p.Gly519Val"
+    - "p.Leu527Val"
+    - "p.Gly594Glu"
+    - "p.Asp747Ala"
+    - "p.Asn698Ser"
+  ahpC:
+    - "c.-52C>T"
+    - "c.-51G>A"
+    - "c.-48G>A"
+    - "c.-57C>T"
+    - "c.-72C>T"
+    - "c.-81C>T"
+
+# Any other non-synonymous variant in rpoA/rpoC occurring WITH primary rpoB R
+# (and absent from neutral_exclusions.yaml) is flagged TIER_2_PUTATIVE_COMPENSATORY.
+tier2_putative_genes:
+  - "rpoA"
+  - "rpoC"
