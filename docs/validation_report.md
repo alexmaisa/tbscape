@@ -59,7 +59,7 @@ of an `mmpL5` epistasis override on one clonal sublineage `4.11` cluster.
   (`19.1%`).
 - **`MTBGT` Xpert Ultra `rpoB` comparison (`N = 1,020` VCFs):** `994 / 1,020` (`97.45%`)
   agreement; `8` VCF-verified RRDR mutations absent from the `MTBGT` probe table (`3` had
-  matched pDST: `2` `RIF=R`, `1` borderline `rpoB p.Leu430Pro` `ERR2200025` with `RIF=S`).
+  matched pDST: `2` `RIF=R`, `1` `rpoB p.Asp435Ala` `ERR2200025` with `RIF=S`).
 - **`Rv0678`-`mmpL5` epistasis:** `8 / 8` isolates carrying `Rv0678` + fixed `mmpL5` LoF
   belong to **one clonal sublineage `4.11` cluster** (`3 / 3` CRyPTIC isolates with pDST
   tested susceptible to both bedaquiline and clofazimine).

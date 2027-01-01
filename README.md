@@ -29,7 +29,7 @@ Key design properties:
 
 Requires Python 3.12+.
 
-### From PyPI (recommended once published)
+### From PyPI
 
 ```bash
 pip install tbscape
@@ -111,7 +111,7 @@ Exit codes: `0` completed (including samples flagged `FAIL_QC`), `2` CLI or miss
   - Clinical pDST (`n = 465` max across `14` drugs): statistically equivalent to `TB-Profiler v6.6.4` on identical upstream variants across all `14` drugs (exact McNemar `p >= 0.50`). Sensitivity ranged from `90.7%–97.6%` on first-line drugs (rifampicin `94.6%` / `95.5%`, `κ = 0.9016`) down to `10.0%–37.2%` on newer BPaLM drugs (bedaquiline `35.0%`, linezolid `37.2%`, clofazimine `16.7%`, delamanid `10.0%`; pretomanid pDST unavailable; capreomycin `n = 3` resistant).
   - `Rv0678`–`mmpL5` epistasis: reclassified `8 / 8` isolates from one clonal sublineage `4.11` cluster (`3 / 3` CRyPTIC isolates with pDST tested BDQ/CFZ-susceptible; `piezo 0.10.2` without epistasis override produced `3` extra false positives per drug). Ambiguous/heterogeneous and natural `lineage 1.1.1.1` double-mutant branches were not observed clinically and remain verified on synthetic edge cases.
   - Companion VCF enrichment and deletions: populated `mean_bq` (`QA/AO`) for `60,132 / 62,348` variants (`96.45%`); identified `11` Tier 1 gene-level deletions across `9` unique strains (`2` complete `fbiD` deletions tested `DLM=S`), while `11 / 17` (`64.7%`) partial deletions `>= 50 bp` were missed by region-mean BED files alone (`1,009 / 1,020` runs).
-  - Diagnostic auditing: `125` Xpert Ultra/XDR escapes (`124` at `N = 1,019`), `88` BPaLM blind spots, `195` compensatory variants, and `994 / 1,020` (`97.45%`) Xpert Ultra `rpoB` agreement with `MTBGT` plus `8` VCF-verified RRDR mutations absent from the `MTBGT` probe table (`2 / 3` with pDST were `RIF=R`; `1` borderline `p.Leu430Pro` was `RIF=S`).
+  - Diagnostic auditing: `125` Xpert Ultra/XDR escapes (`124` at `N = 1,019`), `88` BPaLM blind spots, `195` compensatory variants, and `994 / 1,020` (`97.45%`) Xpert Ultra `rpoB` agreement with `MTBGT` plus `8` VCF-verified RRDR mutations absent from the `MTBGT` probe table (`2 / 3` with pDST were `RIF=R`; `1` `p.Asp435Ala` was `RIF=S`).
   - Performance: real-world batch (`N = 1,020` with companion VCFs, `mosdepth` loading, JSON, and CSV export) finished in `120.6 s` (`243.66 MiB` peak RSS); separate synthetic in-memory scaling (`N = 1,523`, no VCF/`mosdepth` I/O) ran in `0.57 s` engine time (`0.79 s` with export, `6.80 MiB` peak Python memory).
 - Full 14-drug table and limitations: [docs/validation_report.md](docs/validation_report.md) and [docs/benchmarks/synthetic_scaling.md](docs/benchmarks/synthetic_scaling.md).
 
