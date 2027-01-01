@@ -1,0 +1,471 @@
+[
+  {
+    "case_id": "GC01",
+    "doc_refs": [
+      "02",
+      "03",
+      "04",
+      "06#1"
+    ],
+    "expected": {
+      "borderline_rif_mutation": false,
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_rif_classic",
+          "category": "CONCORDANT_DETECTED",
+          "drug": "rifampicin"
+        },
+        {
+          "assay": "xpert_mtb_rif_ultra",
+          "category": "CONCORDANT_DETECTED",
+          "drug": "rifampicin"
+        }
+      ],
+      "heteroresistance_tier": "FIXED_VARIANT",
+      "primary_call": "RESISTANT",
+      "warnings": [],
+      "xpert_escape_flag": 0
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.1,
+        "kraken2_mtbc_pct": 98.4,
+        "median_depth": 65.0
+      },
+      "sample_id": "SYNTH_GC01_RPOB_S450L",
+      "variants": [
+        {
+          "ad_alt": 64,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 65,
+          "gene": "rpoB",
+          "input_notation": "p.Ser450Leu",
+          "locus_tag": "Rv0667",
+          "mean_bq": 35.0,
+          "pos": 761155,
+          "ref": "C",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": 1,
+          "who_hgvs": "p.Ser450Leu"
+        }
+      ]
+    },
+    "title": "rpoB p.Ser450Leu fixed variant concordant on Classic and Ultra"
+  },
+  {
+    "case_id": "GC02",
+    "doc_refs": [
+      "02#ContractA",
+      "06#2"
+    ],
+    "expected": {
+      "canonical_chrom": "NC_000962.3",
+      "canonical_pos": 761155,
+      "canonical_who_hgvs": "p.Ser450Leu",
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_rif_ultra",
+          "category": "CONCORDANT_DETECTED",
+          "drug": "rifampicin"
+        }
+      ],
+      "legacy_alias": "S531L",
+      "primary_call": "RESISTANT",
+      "warnings": [
+        "INPUT_LEGACY_ECOLI_NUMBERING"
+      ]
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.9,
+        "kraken2_mtbc_pct": 97.9,
+        "median_depth": 58.0
+      },
+      "sample_id": "SYNTH_GC02_RPOB_LEGACY_S531L",
+      "variants": [
+        {
+          "ad_alt": 55,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 58,
+          "gene": "rpoB",
+          "input_notation": "S531L",
+          "locus_tag": "Rv0667",
+          "mean_bq": 34.0,
+          "pos": 761155,
+          "ref": "C",
+          "source_tool": "vcf",
+          "vaf": 0.95,
+          "who_group": 1,
+          "who_hgvs": null
+        }
+      ]
+    },
+    "title": "Legacy E. coli rpoB S531L normalizes to p.Ser450Leu with warning"
+  },
+  {
+    "case_id": "GC03",
+    "doc_refs": [
+      "02",
+      "03#Rule3",
+      "04#3",
+      "06#3"
+    ],
+    "expected": {
+      "borderline_rif_mutation": true,
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_rif_classic",
+          "category": "ESCAPE_OFF_TARGET_VARIANT",
+          "drug": "rifampicin"
+        },
+        {
+          "assay": "xpert_mtb_rif_ultra",
+          "category": "ESCAPE_OFF_TARGET_VARIANT",
+          "drug": "rifampicin"
+        }
+      ],
+      "primary_call": "RESISTANT",
+      "warnings": [
+        "BORDERLINE_RIF_MUTATION"
+      ],
+      "xpert_escape_flag": 1
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.7,
+        "kraken2_mtbc_pct": 98.0,
+        "median_depth": 52.0
+      },
+      "sample_id": "SYNTH_GC03_RPOB_I491F",
+      "variants": [
+        {
+          "ad_alt": 49,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 52,
+          "gene": "rpoB",
+          "input_notation": "p.Ile491Phe",
+          "locus_tag": "Rv0667",
+          "mean_bq": 35.0,
+          "pos": 761277,
+          "ref": "A",
+          "source_tool": "tb-profiler",
+          "vaf": 0.95,
+          "who_group": 1,
+          "who_hgvs": "p.Ile491Phe"
+        }
+      ]
+    },
+    "title": "rpoB p.Ile491Phe outside RRDR escapes Classic and Ultra and flags borderline"
+  },
+  {
+    "case_id": "GC04",
+    "doc_refs": [
+      "02",
+      "04#3",
+      "06#4"
+    ],
+    "expected": {
+      "borderline_rif_mutation": false,
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_rif_classic",
+          "category": "ESCAPE_OFF_TARGET_VARIANT",
+          "drug": "rifampicin"
+        },
+        {
+          "assay": "xpert_mtb_rif_ultra",
+          "category": "ESCAPE_OFF_TARGET_VARIANT",
+          "drug": "rifampicin"
+        }
+      ],
+      "primary_call": "RESISTANT",
+      "warnings": [],
+      "xpert_escape_flag": 1
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.5,
+        "kraken2_mtbc_pct": 97.6,
+        "median_depth": 60.0
+      },
+      "sample_id": "SYNTH_GC04_RPOB_V170F",
+      "variants": [
+        {
+          "ad_alt": 57,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 60,
+          "gene": "rpoB",
+          "input_notation": "p.Val170Phe",
+          "locus_tag": "Rv0667",
+          "mean_bq": 34.0,
+          "pos": 760314,
+          "ref": "G",
+          "source_tool": "tb-profiler",
+          "vaf": 0.95,
+          "who_group": 1,
+          "who_hgvs": "p.Val170Phe"
+        }
+      ]
+    },
+    "title": "rpoB p.Val170Phe outside RRDR causes off-target escape"
+  },
+  {
+    "case_id": "GC05",
+    "doc_refs": [
+      "03",
+      "04#3",
+      "06#5"
+    ],
+    "expected": {
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_rif_classic",
+          "category": "FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT",
+          "drug": "rifampicin"
+        },
+        {
+          "assay": "xpert_mtb_rif_ultra",
+          "category": "FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT",
+          "drug": "rifampicin"
+        }
+      ],
+      "primary_call": "SUSCEPTIBLE_BENIGN",
+      "warnings": [],
+      "xpert_escape_flag": 0
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.0,
+        "kraken2_mtbc_pct": 98.1,
+        "median_depth": 55.0
+      },
+      "sample_id": "SYNTH_GC05_RPOB_F433F",
+      "variants": [
+        {
+          "ad_alt": 54,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "synonymous",
+          "dp": 55,
+          "gene": "rpoB",
+          "input_notation": "p.Phe433Phe",
+          "locus_tag": "Rv0667",
+          "mean_bq": 36.0,
+          "pos": 761105,
+          "ref": "C",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": 5,
+          "who_hgvs": "p.Phe433Phe"
+        }
+      ]
+    },
+    "title": "rpoB p.Phe433Phe Group 5 synonymous inside RRDR triggers neutral probe shift"
+  },
+  {
+    "case_id": "GC06",
+    "doc_refs": [
+      "03#3",
+      "04#1.1",
+      "06#6"
+    ],
+    "expected": {
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_rif_classic",
+          "category": "ESCAPE_LOW_VAF_HETERORESISTANCE",
+          "drug": "rifampicin"
+        },
+        {
+          "assay": "xpert_mtb_rif_ultra",
+          "category": "ESCAPE_LOW_VAF_HETERORESISTANCE",
+          "drug": "rifampicin",
+          "note": "With default practical_vaf_lod=0.20 in rules/diagnostic_panels.yaml"
+        }
+      ],
+      "heteroresistance_tier": "MINOR_HETERORESISTANCE_WARNING",
+      "sensitivity_override_ultra_lod_0_10": "CONCORDANT_DETECTED",
+      "warnings": [
+        "MINOR_HETERORESISTANCE_WARNING"
+      ],
+      "xpert_escape_flag": 1
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.2,
+        "kraken2_mtbc_pct": 98.5,
+        "median_depth": 80.0
+      },
+      "sample_id": "SYNTH_GC06_RPOB_S450L_HET12",
+      "variants": [
+        {
+          "ad_alt": 10,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 80,
+          "gene": "rpoB",
+          "input_notation": "p.Ser450Leu",
+          "locus_tag": "Rv0667",
+          "mean_bq": 30.0,
+          "pos": 761155,
+          "ref": "C",
+          "source_tool": "vcf",
+          "strand_fwd_alt": 5,
+          "strand_rev_alt": 5,
+          "vaf": 0.12,
+          "who_group": 1,
+          "who_hgvs": "p.Ser450Leu"
+        }
+      ]
+    },
+    "title": "rpoB p.Ser450Leu at VAF 0.12 triggers minor heteroresistance and LoD evaluation"
+  },
+  {
+    "case_id": "GC07",
+    "doc_refs": [
+      "02#ContractC",
+      "04#1.2",
+      "06#7"
+    ],
+    "expected": {
+      "distinct_records_count": 2,
+      "normalized_variants": [
+        {
+          "canonical_gene": "inhA",
+          "canonical_pos": 1673425,
+          "canonical_who_hgvs": "c.-777C>T",
+          "xpert_xdr_target": "inhA_promoter"
+        },
+        {
+          "canonical_gene": "inhA",
+          "canonical_pos": 1674048,
+          "canonical_who_hgvs": "c.-154G>A",
+          "xpert_xdr_target": "fabG1_cds"
+        }
+      ]
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.0,
+        "kraken2_mtbc_pct": 98.3,
+        "median_depth": 60.0
+      },
+      "sample_id": "SYNTH_GC07_FABG1_INHA_DISTINCT",
+      "variants": [
+        {
+          "ad_alt": 58,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "promoter",
+          "dp": 60,
+          "gene": "fabG1",
+          "input_notation": "fabG1 c.-15C>T",
+          "locus_tag": "Rv1483",
+          "mean_bq": 35.0,
+          "pos": 1673425,
+          "ref": "C",
+          "source_tool": "tb-profiler",
+          "vaf": 0.97,
+          "who_group": 1,
+          "who_hgvs": null
+        },
+        {
+          "ad_alt": 59,
+          "alt": "A",
+          "chrom": "NC_000962.3",
+          "consequence": "synonymous",
+          "dp": 60,
+          "gene": "fabG1",
+          "input_notation": "fabG1 p.Leu203Leu",
+          "locus_tag": "Rv1483",
+          "mean_bq": 35.0,
+          "pos": 1674048,
+          "ref": "G",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": 1,
+          "who_hgvs": null
+        }
+      ]
+    },
+    "title": "fabG1 c.-15C>T and fabG1 p.Leu203Leu normalize to distinct inhA loci and XDR targets"
+  },
+  {
+    "case_id": "GC08",
+    "doc_refs": [
+      "02#ContractB",
+      "04#1.2",
+      "06#8"
+    ],
+    "expected": {
+      "canonical_pos": 6734,
+      "canonical_who_hgvs": "p.Asn499Asp",
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_xdr",
+          "category": "CONCORDANT_DETECTED",
+          "drug": "fluoroquinolones",
+          "target_id": "gyrB_qrdr"
+        }
+      ],
+      "legacy_alias": "N538D",
+      "legacy_and_canonical_positions_identical": true,
+      "primary_call": "RESISTANT"
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.8,
+        "kraken2_mtbc_pct": 98.0,
+        "median_depth": 50.0
+      },
+      "sample_id": "SYNTH_GC08_GYRB_DUAL_NUMBERING",
+      "variants": [
+        {
+          "ad_alt": 48,
+          "alt": "G",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 50,
+          "gene": "gyrB",
+          "input_notation": "N538D",
+          "locus_tag": "Rv0005",
+          "mean_bq": 34.0,
+          "pos": 6734,
+          "ref": "A",
+          "source_tool": "vcf",
+          "vaf": 0.96,
+          "who_group": 1,
+          "who_hgvs": null
+        },
+        {
+          "ad_alt": 48,
+          "alt": "G",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 50,
+          "gene": "gyrB",
+          "input_notation": "p.Asn499Asp",
+          "locus_tag": "Rv0005",
+          "mean_bq": 34.0,
+          "pos": 6734,
+          "ref": "A",
+          "source_tool": "tb-profiler",
+          "vaf": 0.96,
+          "who_group": 1,
+          "who_hgvs": "p.Asn499Asp"
+        }
+      ]
+    },
+    "title": "gyrB legacy N538D and Camus p.Asn499Asp resolve to identical NC_000962.3 position"
+  }
+]

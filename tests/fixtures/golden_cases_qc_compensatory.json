@@ -1,0 +1,211 @@
+[
+  {
+    "case_id": "GC16",
+    "doc_refs": [
+      "05#3",
+      "06#16",
+      "docs/methodology.md#compensatory-stratification"
+    ],
+    "expected": {
+      "compensatory_calls": [
+        {
+          "gene": "rpoC",
+          "tier": "TIER_1_CONFIRMED_COMPENSATORY",
+          "who_hgvs": "p.Val483Ala"
+        }
+      ],
+      "merged_into_rif_resistance": false,
+      "primary_rif_variants": [
+        "p.Ser450Leu"
+      ]
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.1,
+        "kraken2_mtbc_pct": 98.4,
+        "median_depth": 62.0
+      },
+      "sample_id": "SYNTH_GC16_RPOC_TIER1_COMP",
+      "variants": [
+        {
+          "ad_alt": 60,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 62,
+          "gene": "rpoB",
+          "input_notation": "p.Ser450Leu",
+          "locus_tag": "Rv0667",
+          "mean_bq": 35.0,
+          "pos": 761155,
+          "ref": "C",
+          "source_tool": "tb-profiler",
+          "vaf": 0.97,
+          "who_group": 1,
+          "who_hgvs": "p.Ser450Leu"
+        },
+        {
+          "ad_alt": 61,
+          "alt": "C",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 62,
+          "gene": "rpoC",
+          "input_notation": "p.Val483Ala",
+          "locus_tag": "Rv0668",
+          "mean_bq": 35.0,
+          "pos": 764817,
+          "ref": "T",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": null,
+          "who_hgvs": "p.Val483Ala"
+        }
+      ]
+    },
+    "title": "rpoC p.Val483Ala with rpoB p.Ser450Leu is TIER_1_CONFIRMED_COMPENSATORY only"
+  },
+  {
+    "case_id": "GC17",
+    "doc_refs": [
+      "05#3",
+      "06#17"
+    ],
+    "expected": {
+      "compensatory_calls": [
+        {
+          "gene": "rpoC",
+          "tier": "EXCLUDED_NEUTRAL_LINEAGE_MARKER",
+          "who_hgvs": "p.Ala542Ala"
+        }
+      ],
+      "included_in_comp_mut_export": false
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.0,
+        "kraken2_mtbc_pct": 98.2,
+        "median_depth": 55.0
+      },
+      "sample_id": "SYNTH_GC17_RPOC_NEUTRAL_MARKER",
+      "variants": [
+        {
+          "ad_alt": 54,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 55,
+          "gene": "rpoB",
+          "input_notation": "p.Ser450Leu",
+          "locus_tag": "Rv0667",
+          "mean_bq": 35.0,
+          "pos": 761155,
+          "ref": "C",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": 1,
+          "who_hgvs": "p.Ser450Leu"
+        },
+        {
+          "ad_alt": 54,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "synonymous",
+          "dp": 55,
+          "gene": "rpoC",
+          "input_notation": "p.Ala542Ala",
+          "locus_tag": "Rv0668",
+          "mean_bq": 35.0,
+          "pos": 764995,
+          "ref": "C",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": null,
+          "who_hgvs": "p.Ala542Ala"
+        }
+      ]
+    },
+    "title": "Neutral lineage marker rpoC p.Ala542Ala is excluded from compensatory reporting"
+  },
+  {
+    "case_id": "GC18",
+    "doc_refs": [
+      "05#1",
+      "06#18",
+      "docs/methodology.md#qc-gates-and-deletion-auditing"
+    ],
+    "expected": {
+      "deletion_calling_disabled": true,
+      "deletion_classification": "NONE",
+      "qc_pass_flag": 0,
+      "qc_status": "FAIL_QC"
+    },
+    "input": {
+      "coverage_profile": {
+        "cds_bases_below_0_15_ratio_pct": 100.0,
+        "cds_end_1based": 2156111,
+        "cds_start_1based": 2153889,
+        "flank_downstream_ratio": 0.1,
+        "flank_upstream_ratio": 0.1,
+        "gene": "katG",
+        "locus_mean_depth": 0.0,
+        "longest_low_depth_block_bp": 2223,
+        "overlaps_codons_311_319": true
+      },
+      "qc": {
+        "breadth_10x_pct": 52.0,
+        "kraken2_mtbc_pct": 96.5,
+        "median_depth": 10.0
+      },
+      "sample_id": "SYNTH_GC18_FAIL_QC_LOW_DEPTH",
+      "variants": []
+    },
+    "title": "Low-depth sample (10x median) fails QC and disables katG deletion calling"
+  },
+  {
+    "case_id": "GC20",
+    "doc_refs": [
+      "05#3",
+      "docs/methodology.md#compensatory-stratification"
+    ],
+    "expected": {
+      "compensatory_calls": [
+        {
+          "gene": "rpoC",
+          "tier": "UNPAIRED_NON_RESISTANT_CONTEXT",
+          "who_hgvs": "p.Val483Ala"
+        }
+      ],
+      "included_in_comp_mut_export": false,
+      "merged_into_rif_resistance": false
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.0,
+        "kraken2_mtbc_pct": 98.4,
+        "median_depth": 60.0
+      },
+      "sample_id": "SYNTH_GC20_RPOC_UNPAIRED",
+      "variants": [
+        {
+          "ad_alt": 58,
+          "alt": "C",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 60,
+          "gene": "rpoC",
+          "input_notation": "p.Val483Ala",
+          "locus_tag": "Rv0668",
+          "mean_bq": 35.0,
+          "pos": 764817,
+          "ref": "T",
+          "source_tool": "tb-profiler",
+          "vaf": 0.97,
+          "who_group": null,
+          "who_hgvs": "p.Val483Ala"
+        }
+      ]
+    },
+    "title": "rpoC p.Val483Ala without primary rpoB resistance is UNPAIRED_NON_RESISTANT_CONTEXT"
+  }
+]

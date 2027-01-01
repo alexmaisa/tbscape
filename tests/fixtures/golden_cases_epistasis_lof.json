@@ -1,0 +1,416 @@
+[
+  {
+    "case_id": "GC09",
+    "doc_refs": [
+      "03#Rule1",
+      "04#3",
+      "05#2",
+      "06#9"
+    ],
+    "expected": {
+      "deletion_classification": "COMPLETE_GENE_DELETION",
+      "deletion_confidence": "HIGH_CONFIDENCE",
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_xdr",
+          "category": "ESCAPE_LARGE_DELETION",
+          "drug": "isoniazid"
+        }
+      ],
+      "primary_call": "RESISTANT_INTERIM",
+      "xpert_escape_flag": 1
+    },
+    "input": {
+      "coverage_profile": {
+        "cds_bases_below_0_15_ratio_pct": 92.0,
+        "cds_end_1based": 2156111,
+        "cds_start_1based": 2153889,
+        "flank_downstream_ratio": 0.98,
+        "flank_upstream_ratio": 1.02,
+        "gene": "katG",
+        "locus_mean_depth": 1.2,
+        "longest_low_depth_block_bp": 2045,
+        "overlaps_codons_311_319": true
+      },
+      "qc": {
+        "breadth_10x_pct": 98.4,
+        "kraken2_mtbc_pct": 97.9,
+        "median_depth": 45.0
+      },
+      "sample_id": "SYNTH_GC09_KATG_COMPLETE_DEL",
+      "variants": []
+    },
+    "title": "katG complete CDS deletion triggers Tier 1 LoF and ESCAPE_LARGE_DELETION"
+  },
+  {
+    "case_id": "GC10",
+    "doc_refs": [
+      "03#Rule1",
+      "04#3",
+      "05#2",
+      "06#10"
+    ],
+    "expected": {
+      "deletion_classification": "PARTIAL_LARGE_DELETION",
+      "deletion_confidence": "MODERATE_CONFIDENCE",
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_xdr",
+          "category": "ESCAPE_LARGE_DELETION",
+          "drug": "isoniazid"
+        }
+      ],
+      "primary_call": "RESISTANT_INTERIM",
+      "xpert_escape_flag": 1
+    },
+    "input": {
+      "coverage_profile": {
+        "cds_bases_below_0_15_ratio_pct": 25.0,
+        "cds_end_1based": 2156111,
+        "cds_start_1based": 2153889,
+        "flank_downstream_ratio": 0.96,
+        "flank_upstream_ratio": 0.99,
+        "gene": "katG",
+        "locus_mean_depth": 33.8,
+        "longest_low_depth_block_bp": 556,
+        "overlaps_codons_311_319": false
+      },
+      "qc": {
+        "breadth_10x_pct": 98.5,
+        "kraken2_mtbc_pct": 98.0,
+        "median_depth": 45.0
+      },
+      "sample_id": "SYNTH_GC10_KATG_PARTIAL_DEL",
+      "variants": []
+    },
+    "title": "katG partial deletion sparing codons 311-319 causes ESCAPE_LARGE_DELETION"
+  },
+  {
+    "case_id": "GC11",
+    "doc_refs": [
+      "03#Rule1",
+      "04#2",
+      "06#11"
+    ],
+    "expected": {
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_xdr",
+          "category": "ESCAPE_OFF_TARGET_VARIANT",
+          "drug": "ethionamide"
+        }
+      ],
+      "primary_call": "RESISTANT_INTERIM",
+      "xpert_escape_flag": 1
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.8,
+        "kraken2_mtbc_pct": 98.2,
+        "median_depth": 50.0
+      },
+      "sample_id": "SYNTH_GC11_ETHA_FRAMESHIFT",
+      "variants": [
+        {
+          "ad_alt": 47,
+          "alt": "G",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 50,
+          "gene": "ethA",
+          "input_notation": "c.101del",
+          "locus_tag": "Rv3854c",
+          "mean_bq": 34.0,
+          "pos": 4327372,
+          "ref": "GA",
+          "source_tool": "tb-profiler",
+          "vaf": 0.94,
+          "who_group": null,
+          "who_hgvs": "c.101del"
+        }
+      ]
+    },
+    "title": "Novel ethA frameshift triggers Tier 1 LoF and XDR off-target escape"
+  },
+  {
+    "case_id": "GC12",
+    "doc_refs": [
+      "03#Rule1",
+      "04#2",
+      "06#12"
+    ],
+    "expected": {
+      "bdq_epistasis_status": "RESISTANT_INTERIM",
+      "bpalm_xdr_blind_spot_flag": 1,
+      "diagnostic_evaluations": [
+        {
+          "assay": "xpert_mtb_xdr",
+          "category": "ASSAY_BLIND_SPOT_BPALM",
+          "drug": "bedaquiline"
+        }
+      ],
+      "raw_variants_preserved": 1,
+      "xpert_escape_flag": 0
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.1,
+        "kraken2_mtbc_pct": 98.4,
+        "median_depth": 54.0
+      },
+      "sample_id": "SYNTH_GC12_RV0678_ALONE",
+      "variants": [
+        {
+          "ad_alt": 51,
+          "alt": "A",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 54,
+          "gene": "Rv0678",
+          "input_notation": "c.141del",
+          "locus_tag": "Rv0678",
+          "mean_bq": 35.0,
+          "pos": 779129,
+          "ref": "AT",
+          "source_tool": "tb-profiler",
+          "vaf": 0.95,
+          "who_group": 2,
+          "who_hgvs": "c.141del"
+        }
+      ]
+    },
+    "title": "Rv0678 c.141del alone calls RESISTANT_INTERIM and ASSAY_BLIND_SPOT_BPALM"
+  },
+  {
+    "case_id": "GC13",
+    "doc_refs": [
+      "03#Rule2",
+      "06#13"
+    ],
+    "expected": {
+      "bdq_epistasis_status": "EPISTATICALLY_SUSCEPTIBLE",
+      "raw_rv0678_preserved": true,
+      "raw_variants_preserved": 2
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.0,
+        "kraken2_mtbc_pct": 98.1,
+        "median_depth": 60.0
+      },
+      "sample_id": "SYNTH_GC13_RV0678_FIXED_MMPL5",
+      "variants": [
+        {
+          "ad_alt": 54,
+          "alt": "A",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 60,
+          "gene": "Rv0678",
+          "input_notation": "c.141del",
+          "locus_tag": "Rv0678",
+          "mean_bq": 35.0,
+          "pos": 779129,
+          "ref": "AT",
+          "source_tool": "tb-profiler",
+          "vaf": 0.9,
+          "who_group": 2,
+          "who_hgvs": "c.141del"
+        },
+        {
+          "ad_alt": 58,
+          "alt": "C",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 60,
+          "gene": "mmpL5",
+          "input_notation": "c.501del",
+          "locus_tag": "Rv0676c",
+          "mean_bq": 35.0,
+          "pos": 777979,
+          "ref": "CT",
+          "source_tool": "tb-profiler",
+          "vaf": 0.97,
+          "who_group": null,
+          "who_hgvs": "c.501del"
+        }
+      ]
+    },
+    "title": "Rv0678 c.141del with fixed mmpL5 LoF resolves EPISTATICALLY_SUSCEPTIBLE preserving raw record"
+  },
+  {
+    "case_id": "GC14",
+    "doc_refs": [
+      "03#Rule2",
+      "06#14"
+    ],
+    "expected": {
+      "bdq_epistasis_status": "EPISTASIS_AMBIGUOUS_HETEROGENEOUS",
+      "raw_rv0678_preserved": true,
+      "raw_variants_preserved": 2
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.9,
+        "kraken2_mtbc_pct": 98.3,
+        "median_depth": 62.0
+      },
+      "sample_id": "SYNTH_GC14_RV0678_SUBCLONAL_MMPL5",
+      "variants": [
+        {
+          "ad_alt": 28,
+          "alt": "A",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 62,
+          "gene": "Rv0678",
+          "input_notation": "c.141del",
+          "locus_tag": "Rv0678",
+          "mean_bq": 34.0,
+          "pos": 779129,
+          "ref": "AT",
+          "source_tool": "vcf",
+          "vaf": 0.45,
+          "who_group": 2,
+          "who_hgvs": "c.141del"
+        },
+        {
+          "ad_alt": 15,
+          "alt": "C",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 60,
+          "gene": "mmpL5",
+          "input_notation": "c.501del",
+          "locus_tag": "Rv0676c",
+          "mean_bq": 34.0,
+          "pos": 777979,
+          "ref": "CT",
+          "source_tool": "vcf",
+          "vaf": 0.25,
+          "who_group": null,
+          "who_hgvs": "c.501del"
+        }
+      ]
+    },
+    "title": "Rv0678 with subclonal mmpL5 LoF emits EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
+  },
+  {
+    "case_id": "GC15",
+    "doc_refs": [
+      "03#Rule2",
+      "06#15"
+    ],
+    "expected": {
+      "bdq_epistasis_status": "RESISTANT",
+      "drug_call_bedaquiline": "RESISTANT",
+      "override_blocked_for_direct_target": true,
+      "raw_variants_preserved": 2
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 99.1,
+        "kraken2_mtbc_pct": 98.4,
+        "median_depth": 58.0
+      },
+      "sample_id": "SYNTH_GC15_ATPE_MMPL5_NO_OVERRIDE",
+      "variants": [
+        {
+          "ad_alt": 55,
+          "alt": "T",
+          "chrom": "NC_000962.3",
+          "consequence": "missense",
+          "dp": 58,
+          "gene": "atpE",
+          "input_notation": "p.Asp28Val",
+          "locus_tag": "Rv1305",
+          "mean_bq": 35.0,
+          "pos": 1461127,
+          "ref": "A",
+          "source_tool": "tb-profiler",
+          "vaf": 0.95,
+          "who_group": 1,
+          "who_hgvs": "p.Asp28Val"
+        },
+        {
+          "ad_alt": 57,
+          "alt": "C",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 58,
+          "gene": "mmpL5",
+          "input_notation": "c.501del",
+          "locus_tag": "Rv0676c",
+          "mean_bq": 35.0,
+          "pos": 777979,
+          "ref": "CT",
+          "source_tool": "tb-profiler",
+          "vaf": 0.98,
+          "who_group": null,
+          "who_hgvs": "c.501del"
+        }
+      ]
+    },
+    "title": "atpE direct target resistance is not overridden by fixed mmpL5 LoF"
+  },
+  {
+    "case_id": "GC19",
+    "doc_refs": [
+      "03#MissingAlleleDepth",
+      "03#Rule2",
+      "docs/methodology.md#data-handling",
+      "docs/methodology.md#rv0678-mmpl5-mmps5-epistasis"
+    ],
+    "expected": {
+      "bdq_epistasis_status": "EPISTASIS_AMBIGUOUS_HETEROGENEOUS",
+      "missing_fields_preserved_as_null": true,
+      "raw_rv0678_preserved": true,
+      "raw_variants_preserved": 2
+    },
+    "input": {
+      "qc": {
+        "breadth_10x_pct": 98.5,
+        "kraken2_mtbc_pct": 97.7,
+        "median_depth": 48.0
+      },
+      "sample_id": "SYNTH_GC19_MMPL5_MISSING_VAF",
+      "variants": [
+        {
+          "ad_alt": 43,
+          "alt": "A",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": 48,
+          "gene": "Rv0678",
+          "input_notation": "c.141del",
+          "locus_tag": "Rv0678",
+          "mean_bq": 33.0,
+          "pos": 779129,
+          "ref": "AT",
+          "source_tool": "tb-profiler",
+          "vaf": 0.9,
+          "who_group": 2,
+          "who_hgvs": "c.141del"
+        },
+        {
+          "ad_alt": null,
+          "alt": "C",
+          "chrom": "NC_000962.3",
+          "consequence": "frameshift",
+          "dp": null,
+          "gene": "mmpL5",
+          "input_notation": "c.501del",
+          "locus_tag": "Rv0676c",
+          "mean_bq": null,
+          "pos": 777979,
+          "ref": "CT",
+          "source_tool": "tb-profiler",
+          "vaf": null,
+          "who_group": null,
+          "who_hgvs": "c.501del"
+        }
+      ]
+    },
+    "title": "mmpL5 LoF with null VAF/DP/AD emits EPISTASIS_AMBIGUOUS_HETEROGENEOUS without zero coercion"
+  }
+]
