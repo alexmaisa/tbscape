@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  quality-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out SHA-256 repository
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "${GITHUB_SHA}" || git fetch --depth=1 origin "${GITHUB_REF}"
+          git checkout FETCH_HEAD
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Validate rules manifest checksums
+        run: uv run tbscape validate-rules
+
+      - name: Check CLI version
+        run: uv run tbscape --version
+
+      - name: Run pytest with coverage gate
+        run: uv run pytest -v --cov=tbscape --cov-report=term-missing --cov-fail-under=85
+
+      - name: Lint with ruff
+        run: uv run ruff check src tests scripts app
+
+      - name: Strict type-check with mypy
+        run: uv run mypy src
+
+      - name: Build and smoke-test standalone wheel
+        run: |
+          uv build
+          python3 -c "
+          import pathlib, tarfile, zipfile
+          for p in pathlib.Path('dist').iterdir():
+              if p.suffix == '.whl':
+                  with zipfile.ZipFile(p) as z:
+                      names = z.namelist()
+              elif p.name.endswith('.tar.gz'):
+                  with tarfile.open(p) as t:
+                      names = t.getnames()
+              else:
+                  continue
+              assert not any('who_catalogue_v2.tsv.gz' in n for n in names), f'WHO catalogue leaked into {p}'
+          "
+          uv venv /tmp/tbscape-wheel-test
+          uv pip install --python /tmp/tbscape-wheel-test/bin/python dist/*.whl
+          cd /tmp
+          /tmp/tbscape-wheel-test/bin/tbscape --version
+          /tmp/tbscape-wheel-test/bin/tbscape validate-rules
