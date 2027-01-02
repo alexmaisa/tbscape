@@ -35,7 +35,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-bam = ["pysam>=0.22"]
 ui = ["streamlit>=1.40"]
 
 [dependency-groups]
@@ -86,7 +85,7 @@ include = [
     "/pyproject.toml",
 ]
 exclude = [
-    "rules/who_catalogue_v2.tsv.gz",
+    "rules/who_catalogue*.tsv.gz",
 ]
 
 [tool.ruff]

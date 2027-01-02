@@ -65,7 +65,7 @@ jobs:
                       names = t.getnames()
               else:
                   continue
-              assert not any('who_catalogue_v2.tsv.gz' in n for n in names), f'WHO catalogue leaked into {p}'
+              assert not any('who_catalogue' in n and n.endswith('.tsv.gz') for n in names), f'WHO catalogue leaked into {p}'
               if p.suffix == '.whl':
                   assert 'tbscape/_rules/manifest.json' in names, f'Missing packaged rules manifest in {p}'
           "

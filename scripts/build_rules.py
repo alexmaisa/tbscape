@@ -9,160 +9,32 @@ from __future__ import annotations
 
 import argparse
 import gzip
-import hashlib
 import json
 import re
 import shutil
 import sys
-import tempfile
-import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from _refseq_specs import (  # noqa: E402
+    CORE_LOCI_SPECS,
+    REFSEQ_EXPECTED_SHA256,
+    REFSEQ_FNA_URL,
+    REFSEQ_GFF_URL,
+    download_if_missing,
+    sha256_file,
+)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RULES_DIR = REPO_ROOT / "rules"
 DEFAULT_CACHE_DIR = REPO_ROOT / ".cache" / "refseq"
-
-REFSEQ_GFF_URL = (
-    "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/"
-    "GCF_000195955.2_ASM19595v2/GCF_000195955.2_ASM19595v2_genomic.gff.gz"
-)
-REFSEQ_FNA_URL = (
-    "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/"
-    "GCF_000195955.2_ASM19595v2/GCF_000195955.2_ASM19595v2_genomic.fna.gz"
-)
-REFSEQ_EXPECTED_SHA256: dict[str, str] = {
-    "NC_000962.3.gff.gz": "fbd1a13d212e1d042059de7e44dfe5d7dbd96bcc71a53f2e5040ea0e50a4a2ed",
-    "NC_000962.3.fna.gz": "35911742cea55cd556d54948f56e3efa757e40d44e18ebc8742cacc59b2a976e",
-}
-
 CANONICAL_CHROM = "NC_000962.3"
-
-# Curated core panel keyed by RefSeq locus_tag (exact coordinates parsed from GFF3).
-CORE_LOCI_SPECS: list[dict[str, Any]] = [
-    {"gene": "rpoB", "locus_tag": "Rv0667", "role": "essential_target", "drugs": ["rifampicin"]},
-    {"gene": "rpoC", "locus_tag": "Rv0668", "role": "compensatory", "drugs": ["rifampicin"]},
-    {"gene": "rpoA", "locus_tag": "Rv3457c", "role": "compensatory", "drugs": ["rifampicin"]},
-    {"gene": "katG", "locus_tag": "Rv1908c", "role": "prodrug_activator", "drugs": ["isoniazid"]},
-    {
-        "gene": "fabG1",
-        "locus_tag": "Rv1483",
-        "role": "operon_promoter",
-        "drugs": ["isoniazid", "ethionamide"],
-    },
-    {
-        "gene": "inhA",
-        "locus_tag": "Rv1484",
-        "role": "essential_target",
-        "drugs": ["isoniazid", "ethionamide"],
-    },
-    {"gene": "ahpC", "locus_tag": "Rv2428", "role": "compensatory", "drugs": ["isoniazid"]},
-    {
-        "gene": "pncA",
-        "locus_tag": "Rv2043c",
-        "role": "prodrug_activator",
-        "drugs": ["pyrazinamide"],
-    },
-    {"gene": "ethA", "locus_tag": "Rv3854c", "role": "prodrug_activator", "drugs": ["ethionamide"]},
-    {"gene": "gid", "locus_tag": "Rv3919c", "role": "prodrug_activator", "drugs": ["streptomycin"]},
-    {
-        "gene": "gyrA",
-        "locus_tag": "Rv0006",
-        "role": "essential_target",
-        "drugs": ["fluoroquinolones"],
-    },
-    {
-        "gene": "gyrB",
-        "locus_tag": "Rv0005",
-        "role": "essential_target",
-        "drugs": ["fluoroquinolones"],
-    },
-    {
-        "gene": "rrs",
-        "locus_tag": "Rvnr01",
-        "role": "rrna_target",
-        "drugs": ["amikacin", "kanamycin", "capreomycin", "streptomycin"],
-    },
-    {
-        "gene": "eis",
-        "locus_tag": "Rv2416c",
-        "role": "promoter_modifier",
-        "drugs": ["kanamycin", "amikacin"],
-    },
-    {"gene": "tlyA", "locus_tag": "Rv1694", "role": "prodrug_activator", "drugs": ["capreomycin"]},
-    {
-        "gene": "Rv0678",
-        "locus_tag": "Rv0678",
-        "role": "efflux_repressor",
-        "drugs": ["bedaquiline", "clofazimine"],
-    },
-    {
-        "gene": "mmpS5",
-        "locus_tag": "Rv0677c",
-        "role": "efflux_pump",
-        "drugs": ["bedaquiline", "clofazimine"],
-    },
-    {
-        "gene": "mmpL5",
-        "locus_tag": "Rv0676c",
-        "role": "efflux_pump",
-        "drugs": ["bedaquiline", "clofazimine"],
-    },
-    {"gene": "atpE", "locus_tag": "Rv1305", "role": "essential_target", "drugs": ["bedaquiline"]},
-    {
-        "gene": "pepQ",
-        "locus_tag": "Rv2535c",
-        "role": "modifier",
-        "drugs": ["bedaquiline", "clofazimine"],
-    },
-    {
-        "gene": "Rv1979c",
-        "locus_tag": "Rv1979c",
-        "role": "modifier",
-        "drugs": ["clofazimine", "bedaquiline"],
-    },
-    {"gene": "rplC", "locus_tag": "Rv0701", "role": "essential_target", "drugs": ["linezolid"]},
-    {"gene": "rrl", "locus_tag": "Rvnr02", "role": "rrna_target", "drugs": ["linezolid"]},
-    {
-        "gene": "ddn",
-        "locus_tag": "Rv3547",
-        "role": "prodrug_activator",
-        "drugs": ["pretomanid", "delamanid"],
-    },
-    {
-        "gene": "fbiA",
-        "locus_tag": "Rv3261",
-        "role": "prodrug_activator",
-        "drugs": ["pretomanid", "delamanid"],
-    },
-    {
-        "gene": "fbiB",
-        "locus_tag": "Rv3262",
-        "role": "prodrug_activator",
-        "drugs": ["pretomanid", "delamanid"],
-    },
-    {
-        "gene": "fbiC",
-        "locus_tag": "Rv1173",
-        "role": "prodrug_activator",
-        "drugs": ["pretomanid", "delamanid"],
-    },
-    {
-        "gene": "fbiD",
-        "locus_tag": "Rv2983",
-        "role": "prodrug_activator",
-        "drugs": ["pretomanid", "delamanid"],
-    },
-    {
-        "gene": "fgd1",
-        "locus_tag": "Rv0407",
-        "role": "prodrug_activator",
-        "drugs": ["pretomanid", "delamanid"],
-    },
-]
 
 MASK_NAME_RE = re.compile(
     r"^(PE(\d+|_|-)|PPE(\d+|_|-)|IS\d+|ISRv\d*|REP(\d+|_|-)|MIRU\d*)", re.IGNORECASE
@@ -172,61 +44,10 @@ MASK_PRODUCT_RE = re.compile(
 )
 
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def open_text(path: Path):
     if path.suffix == ".gz":
         return gzip.open(path, "rt", encoding="utf-8")
     return path.open("rt", encoding="utf-8")
-
-
-def download_if_missing(
-    url: str,
-    dest: Path,
-    expected_sha256: str | None = None,
-    timeout: int = 60,
-) -> Path:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https":
-        raise ValueError(f"Refusing non-HTTPS download URL: {url!r}")
-    if dest.exists():
-        if expected_sha256 is not None:
-            actual = sha256_file(dest)
-            if actual != expected_sha256:
-                raise ValueError(
-                    f"SHA-256 mismatch for cached {dest.name}: "
-                    f"expected {expected_sha256}, got {actual}"
-                )
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Downloading {url} -> {dest}")
-    tmp_path: Path | None = None
-    try:
-        with (
-            urllib.request.urlopen(url, timeout=timeout) as response,  # noqa: S310
-            tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp,
-        ):
-            tmp_path = Path(tmp.name)
-            shutil.copyfileobj(response, tmp)
-        if expected_sha256 is not None:
-            actual = sha256_file(tmp_path)
-            if actual != expected_sha256:
-                raise ValueError(
-                    f"SHA-256 mismatch for downloaded {dest.name}: "
-                    f"expected {expected_sha256}, got {actual}"
-                )
-        tmp_path.replace(dest)
-        tmp_path = None
-    finally:
-        if tmp_path is not None:
-            tmp_path.unlink(missing_ok=True)
-    return dest
 
 
 def parse_gff_attrs(raw: str) -> dict[str, str]:
@@ -263,7 +84,6 @@ def parse_refseq_gff3(
 
             if feat_type in ("gene", "CDS", "rRNA") and locus_tag in wanted_tags:
                 existing = gene_records.get(locus_tag)
-                # Prefer CDS/rRNA boundaries over gene wrapper when available
                 if existing is None or (
                     feat_type in ("CDS", "rRNA") and existing["feature"] == "gene"
                 ):
@@ -332,11 +152,9 @@ def project_window_to_genomic(
     strand = str(locus["strand"])
 
     if coord_type == "codon":
-        rel_s = (start - 1) * 3 + 1
-        rel_e = end * 3
+        rel_s, rel_e = (start - 1) * 3 + 1, end * 3
     elif coord_type in ("upstream_nt", "transcript_nt"):
-        rel_s = start
-        rel_e = end
+        rel_s, rel_e = start, end
     else:
         raise ValueError(f"Unsupported coord_type: {coord_type}")
 
@@ -362,7 +180,7 @@ def write_manifest(rules_dir: Path) -> None:
         "files_sha256": files,
     }
     (rules_dir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(manifest, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
 
 
@@ -402,10 +220,9 @@ def main() -> int:
     cds_bed_rows: list[tuple[int, int, str]] = []
 
     for spec in CORE_LOCI_SPECS:
-        tag = spec["locus_tag"]
-        gene = spec["gene"]
+        tag, gene = spec["locus_tag"], spec["gene"]
         rec = gene_records[tag]
-        entry = {
+        loci_out[gene] = {
             "gene": gene,
             "locus_tag": tag,
             "chrom": rec["chrom"],
@@ -417,17 +234,13 @@ def main() -> int:
             "role": spec["role"],
             "drugs": spec["drugs"],
         }
-        loci_out[gene] = entry
 
-        flank = args.flank_bp
-        up_start = max(1, rec["start"] - flank)
-        dn_end = min(genome_len, rec["end"] + flank)
+        up_start = max(1, rec["start"] - args.flank_bp)
+        dn_end = min(genome_len, rec["end"] + args.flank_bp)
         bed_rows.append((up_start - 1, dn_end, f"{gene}|{tag}"))
         cds_bed_rows.append((rec["start"] - 1, rec["end"], f"{gene}|{tag}"))
 
-        genomic_seq = genome_seq[up_start - 1 : dn_end]
         cds_forward = genome_seq[rec["start"] - 1 : rec["end"]]
-        cds_oriented = cds_forward if rec["strand"] == "+" else revcomp(cds_forward)
         loci_seqs[gene] = {
             "chrom": rec["chrom"],
             "strand": rec["strand"],
@@ -435,18 +248,19 @@ def main() -> int:
             "cds_end_1based": rec["end"],
             "window_start_1based": up_start,
             "window_end_1based": dn_end,
-            "cds_seq_oriented": cds_oriented,
-            "window_seq_plus": genomic_seq,
+            "cds_seq_oriented": cds_forward if rec["strand"] == "+" else revcomp(cds_forward),
+            "window_seq_plus": genome_seq[up_start - 1 : dn_end],
         }
 
-    # Resolve diagnostic panel genomic intervals and store alongside gene-relative specs.
     diag_path = RULES_DIR / "diagnostic_panels.yaml"
     diag_data = yaml.safe_load(diag_path.read_text(encoding="utf-8"))
     for assay in diag_data["assays"].values():
         for target in assay["targets"]:
-            locus = loci_out[target["gene"]]
             gs, ge = project_window_to_genomic(
-                locus, target["coord_type"], int(target["start"]), int(target["end"])
+                loci_out[target["gene"]],
+                target["coord_type"],
+                int(target["start"]),
+                int(target["end"]),
             )
             target["genomic_chrom"] = CANONICAL_CHROM
             target["genomic_start_1based"] = gs
@@ -482,7 +296,7 @@ def main() -> int:
     )
 
     (RULES_DIR / "mtb_loci_seqs.json").write_text(
-        json.dumps(loci_seqs, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(loci_seqs, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
 
     if args.who_catalogue:

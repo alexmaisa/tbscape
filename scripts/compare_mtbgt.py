@@ -24,6 +24,9 @@ def _read_table(path: Path) -> list[dict[str, str]]:
         ]
 
 
+_ESCAPE_TOKENS = ("miss", "escape", "false_neg", "false negative", "false-neg", "undetected")
+
+
 def compare_with_mtbgt(
     tbscape_rows: list[dict[str, str]],
     mtbgt_rows: list[dict[str, str]],
@@ -48,7 +51,7 @@ def compare_with_mtbgt(
         tb_row = tb_by_id[sample_id]
         mt_row = mt_by_id[sample_id]
         mt_raw = mt_row.get(mtbgt_call_col, "").strip().lower()
-        mt_escape = 1 if any(tok in mt_raw for tok in ("miss", "escape", "false", "neg")) else 0
+        mt_escape = 1 if any(tok in mt_raw for tok in _ESCAPE_TOKENS) else 0
 
         disc = tb_row.get("discordance_summary", "")
         tb_rpob_escape = (
@@ -106,7 +109,7 @@ def main() -> int:
     )
     args.output_json.parent.mkdir(parents=True, exist_ok=True)
     args.output_json.write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(summary, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
     )
     print(json.dumps({"n_shared": summary["n_shared"]}, sort_keys=True))
     return 0

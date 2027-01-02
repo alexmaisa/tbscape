@@ -8,7 +8,7 @@ LABEL org.opencontainers.image.title="TBScape" \
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UV_SYSTEM_PYTHON=1
+    PATH="/app/.venv/bin:$PATH"
 
 WORKDIR /app
 
@@ -20,11 +20,11 @@ COPY rules ./rules
 COPY src ./src
 
 RUN uv sync --frozen --no-dev && \
-    uv run tbscape validate-rules && \
-    uv run tbscape --version && \
+    /app/.venv/bin/tbscape validate-rules && \
+    /app/.venv/bin/tbscape --version && \
     chmod -R a+rX /app
 
 USER tbscape
 
-ENTRYPOINT ["uv", "run", "--no-sync", "tbscape"]
+ENTRYPOINT ["/app/.venv/bin/tbscape"]
 CMD ["--help"]

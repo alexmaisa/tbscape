@@ -13,7 +13,10 @@ build
 *.egg-info
 runs
 output
+AGENTS.md
 docs/concepts
+docs/stage3_*.md
+rules/who_catalogue*.tsv.gz
 .DS_Store
 __pycache__
 *.py[cod]
