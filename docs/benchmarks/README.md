@@ -4,11 +4,12 @@
 | :--- | :--- |
 | `synthetic_scaling.json` / `.md` | In-memory offline scaling benchmark (`N = 20, 100, 500, 1523`). |
 
-For the `v1.0.0` multi-cohort evaluation summary (`N = 1,020`, `n = 465` clinical pDST,
-`TB-Profiler v6.6.4`, `piezo 0.10.2`, `gnomonicus 3.2.2`, and `MTBGT`), see
-[../validation_report.md](../validation_report.md). Full machine-readable per-sample audit
-tables and reproduction scripts are archived separately with the accompanying manuscript on
-Zenodo.
+For software verification details, synthetic scaling notes, and the external cohort evaluation
+protocol (`N = 1,020` public MTBC WGS runs evaluated alongside `TB-Profiler v6.6.4`,
+`piezo 0.10.2`, `gnomonicus 3.2.2`, and `MTBGT`), see
+[../validation_report.md](../validation_report.md). Full empirical pDST tables, per-sample
+audit outputs, and statistical reproduction scripts are archived separately with the
+accompanying manuscript on Zenodo.
 
 ## Public pDST Data Sources
 
@@ -25,9 +26,14 @@ three open-access publications (not redistributed raw inside this MIT repository
 ## External pDST Comparison (`scripts/compare_pdst.py`)
 
 After formatting matched rows into `runs/pdst_truth.csv`
-(`accession_id,rifampicin,bedaquiline,...`), evaluate 14-drug calls from audit JSON files
-(`--tbscape-json-dir`) or raw inputs (`--tbscape-input-dir`, supporting optional `--vcf-dir`
-and `--mosdepth-dir`) because `tbscape_master.csv` does not carry per-drug `drug_*` columns:
+(`accession_id,rifampicin,bedaquiline,...`), evaluate drug calls from audit JSON files
+(`--tbscape-json-dir`) or raw inputs (`--tbscape-input-dir`, supporting optional `--vcf-dir`,
+`--mosdepth-dir`, and `--allow-degraded-region-bed`) because `tbscape_master.csv` does not carry
+per-drug `drug_*` columns. `compare_pdst.py` keeps `levofloxacin`, `moxifloxacin`,
+`ofloxacin`, and `ciprofloxacin` separate (while supporting aggregate `fluoroquinolones`) and
+emits three sensitivity analyses per drug:
+`sensitivity_analysis_ambiguous_as_resistant`, `sensitivity_analysis_ambiguous_as_susceptible`,
+and `sensitivity_analysis_excluding_minor_hetero`:
 
 ```bash
 uv run python scripts/compare_pdst.py \
