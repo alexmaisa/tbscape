@@ -57,6 +57,16 @@ def _is_rv0678_fully_overridden(epistasis: EpistasisOutcome) -> bool:
     )
 
 
+def _effective_drug_call(var: NormalizedVariant, drug: str | None) -> str | None:
+    d_call = var.call_for_drug(drug) if drug is not None else var.base_call
+    if var.heteroresistance_tier == "MINOR_HETERORESISTANCE_WARNING":
+        if d_call == "RESISTANT":
+            return "RESISTANT_MINOR_HETERO"
+        if d_call == "RESISTANT_INTERIM":
+            return "RESISTANT_INTERIM_MINOR_HETERO"
+    return d_call
+
+
 def _pick_primary_call(
     graded: list[NormalizedVariant],
     deletions: dict[str, DeletionCall],
@@ -78,11 +88,13 @@ def _pick_primary_call(
                     or (rv_ambiguous and drug in epistasis.ambiguous_drugs)
                 ):
                     continue
-                d_call = var.call_for_drug(drug)
+                d_call = _effective_drug_call(var, drug)
                 if d_call is not None:
                     candidates.append(d_call)
         elif var.base_call is not None and not (rv_ambiguous and var.gene == "Rv0678"):
-            candidates.append(var.base_call)
+            eff_base = _effective_drug_call(var, None)
+            if eff_base is not None:
+                candidates.append(eff_base)
 
     tier1_lof = rules.who_expert_rules["tier1_lof_genes"]
     for gene, del_call in deletions.items():
@@ -199,7 +211,7 @@ def audit_sample_model(
         ):
             rif_variants.append(var.who_hgvs)
         for drug in var.drugs:
-            d_call = var.call_for_drug(drug)
+            d_call = _effective_drug_call(var, drug)
             if d_call is None:
                 continue
             if var.gene != "Rv0678" and d_call in RESISTANCE_CALLS and drug in (
@@ -235,7 +247,13 @@ def audit_sample_model(
                 drug in epistasis.ambiguous_drugs
                 and drug not in independent_bdq_cfz_r
                 and drug_calls.get(drug) in RESISTANCE_CALLS
-            ) or (
+            ):
+                drug_calls[drug] = (
+                    epistasis.status
+                    if epistasis.status in EPISTASIS_AMBIGUOUS_STATUSES
+                    else "EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
+                )
+            elif (  # noqa: SIM114
                 drug == "bedaquiline"
                 and drug not in independent_bdq_cfz_r
                 and epistasis.status in RESISTANCE_CALLS
