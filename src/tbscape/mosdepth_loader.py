@@ -2,30 +2,41 @@
 
 from __future__ import annotations
 
-import gzip
 from collections import Counter
 from pathlib import Path
-from typing import TextIO
 
 from tbscape.coverage_auditor import summarize_per_base_depths
 from tbscape.models import CoverageProfileInput, SampleAuditInput
 from tbscape.parsers import InputParseError
 from tbscape.rules_loader import RulesBundle
+from tbscape.security import (
+    MAX_GZIP_DECOMPRESSED_BYTES,
+    MAX_TEXT_BYTES,
+    is_finite_float,
+    iter_lines_bounded,
+    read_text_bounded,
+    safe_child_path,
+    validate_sample_id,
+)
 
 _MTBC_CHROMS = {"Chromosome", "NC_000962.3", "AL123456.3", "total"}
 
 
-def _open_text_maybe_gz(path: Path) -> TextIO:
-    if path.suffix.lower() == ".gz":
-        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
-    return path.open("r", encoding="utf-8", errors="replace")
+def _parse_finite_float(raw: str, path: Path, label: str) -> float:
+    try:
+        val = float(raw)
+    except ValueError as exc:
+        raise InputParseError(f"Invalid {label} in {path}: {raw!r}") from exc
+    if not is_finite_float(val):
+        raise InputParseError(f"Non-finite {label} in {path}: {raw!r}")
+    return val
 
 
 def parse_mosdepth_summary(path: Path) -> float | None:
     """Return whole-chromosome mean depth from a mosdepth summary tabular file."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
+        lines = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES).splitlines()
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise InputParseError(f"Unreadable mosdepth summary {path}: {exc}") from exc
 
     if len(lines) < 2:
@@ -37,10 +48,7 @@ def parse_mosdepth_summary(path: Path) -> float | None:
             continue
         chrom = parts[0].strip()
         if chrom in _MTBC_CHROMS:
-            try:
-                return float(parts[3].strip())
-            except ValueError as exc:
-                raise InputParseError(f"Invalid mean depth in {path}: {parts[3]!r}") from exc
+            return _parse_finite_float(parts[3].strip(), path, "mean depth")
     return None
 
 
@@ -74,24 +82,23 @@ def compute_masked_median_depth(
     hist: Counter[int] = Counter()
     total_bases = 0
     try:
-        with _open_text_maybe_gz(per_base_path) as handle:
-            for raw_line in handle:
-                line = raw_line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                parts = line.split("\t")
-                if len(parts) < 4:
-                    raise InputParseError(f"Malformed per-base BED line in {per_base_path}: {line}")
-                s1 = int(parts[1]) + 1
-                e1 = int(parts[2])
-                depth = int(round(float(parts[3])))
-                if e1 < s1:
-                    continue
-                for seg_s, seg_e in _subtract_masks(s1, e1, sorted_masks):
-                    length = seg_e - seg_s + 1
-                    hist[depth] += length
-                    total_bases += length
-    except OSError as exc:
+        for raw_line in iter_lines_bounded(per_base_path, max_bytes=MAX_GZIP_DECOMPRESSED_BYTES):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 4:
+                raise InputParseError(f"Malformed per-base BED line in {per_base_path}: {line}")
+            s1 = int(parts[1]) + 1
+            e1 = int(parts[2])
+            depth = int(round(_parse_finite_float(parts[3], per_base_path, "per-base depth")))
+            if e1 < s1:
+                continue
+            for seg_s, seg_e in _subtract_masks(s1, e1, sorted_masks):
+                length = seg_e - seg_s + 1
+                hist[depth] += length
+                total_bases += length
+    except (OSError, ValueError) as exc:
         raise InputParseError(f"Unreadable mosdepth per-base file {per_base_path}: {exc}") from exc
 
     if total_bases == 0:
@@ -141,43 +148,42 @@ def parse_mosdepth_per_base(
     dn_lens: dict[str, int] = {gene: 0 for gene, *_ in locus_specs}
 
     try:
-        with _open_text_maybe_gz(path) as handle:
-            for raw_line in handle:
-                line = raw_line.strip()
-                if not line or line.startswith("#"):
+        for raw_line in iter_lines_bounded(path, max_bytes=MAX_GZIP_DECOMPRESSED_BYTES):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 4:
+                raise InputParseError(f"Malformed per-base BED line in {path}: {line}")
+            if parts[0].strip() not in _MTBC_CHROMS:
+                continue
+            s1 = int(parts[1]) + 1
+            e1 = int(parts[2])
+            depth = _parse_finite_float(parts[3], path, "per-base depth")
+            for gene, cds_s, cds_e, fl_up_s, fl_dn_e in locus_specs:
+                if e1 < fl_up_s or s1 > fl_dn_e:
                     continue
-                parts = line.split("\t")
-                if len(parts) < 4:
-                    raise InputParseError(f"Malformed per-base BED line in {path}: {line}")
-                if parts[0].strip() not in _MTBC_CHROMS:
-                    continue
-                s1 = int(parts[1]) + 1
-                e1 = int(parts[2])
-                depth = float(parts[3])
-                for gene, cds_s, cds_e, fl_up_s, fl_dn_e in locus_specs:
-                    if e1 < fl_up_s or s1 > fl_dn_e:
-                        continue
-                    ov_s = max(s1, cds_s)
-                    ov_e = min(e1, cds_e)
-                    if ov_s <= ov_e:
-                        arr = cds_depths[gene]
-                        for pos in range(ov_s, ov_e + 1):
-                            arr[pos - cds_s] = depth
-                    if s1 < cds_s:
-                        u_s = max(s1, fl_up_s)
-                        u_e = min(e1, cds_s - 1)
-                        if u_s <= u_e:
-                            n = u_e - u_s + 1
-                            up_sums[gene] += depth * n
-                            up_lens[gene] += n
-                    if e1 > cds_e:
-                        d_s = max(s1, cds_e + 1)
-                        d_e = min(e1, fl_dn_e)
-                        if d_s <= d_e:
-                            n = d_e - d_s + 1
-                            dn_sums[gene] += depth * n
-                            dn_lens[gene] += n
-    except OSError as exc:
+                ov_s = max(s1, cds_s)
+                ov_e = min(e1, cds_e)
+                if ov_s <= ov_e:
+                    arr = cds_depths[gene]
+                    for pos in range(ov_s, ov_e + 1):
+                        arr[pos - cds_s] = depth
+                if s1 < cds_s:
+                    u_s = max(s1, fl_up_s)
+                    u_e = min(e1, cds_s - 1)
+                    if u_s <= u_e:
+                        n = u_e - u_s + 1
+                        up_sums[gene] += depth * n
+                        up_lens[gene] += n
+                if e1 > cds_e:
+                    d_s = max(s1, cds_e + 1)
+                    d_e = min(e1, fl_dn_e)
+                    if d_s <= d_e:
+                        n = d_e - d_s + 1
+                        dn_sums[gene] += depth * n
+                        dn_lens[gene] += n
+    except (OSError, ValueError) as exc:
         raise InputParseError(f"Unreadable mosdepth per-base file {path}: {exc}") from exc
 
     probe_intervals: list[tuple[int, int]] = []
@@ -230,8 +236,8 @@ def parse_mosdepth_regions(
     warning noting reduced sensitivity for short-gene CDS deletions.
     """
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
+        lines = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES).splitlines()
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise InputParseError(f"Unreadable mosdepth regions BED {path}: {exc}") from exc
 
     profiles: list[CoverageProfileInput] = []
@@ -246,10 +252,7 @@ def parse_mosdepth_regions(
         end_1 = int(parts[2])
         interval_len = end_1 - start_0
         gene = parts[3].split("|", 1)[0].strip()
-        try:
-            locus_mean = float(parts[4])
-        except ValueError as exc:
-            raise InputParseError(f"Invalid region depth in {path}: {parts[4]!r}") from exc
+        locus_mean = _parse_finite_float(parts[4], path, "region depth")
 
         ratio_below_pct: float | None = None
         if genome_median_depth is not None and genome_median_depth > 0:
@@ -288,31 +291,38 @@ def attach_mosdepth_to_sample(
     complete_cds_fraction: float = 0.80,
     rules: RulesBundle | None = None,
 ) -> SampleAuditInput:
-    """Attach matching mosdepth summary, per-base BED(.gz), or regions BED outputs."""
-    summary_candidates = (
-        mosdepth_dir / "summary" / f"{sample.sample_id}.tabular",
-        mosdepth_dir / "summary" / f"{sample.sample_id}.mosdepth.summary.txt",
-        mosdepth_dir / f"{sample.sample_id}.mosdepth.summary.txt",
+    """Attach matching mosdepth summary, per-base BED(.gz), or regions BED safely."""
+    try:
+        safe_id = validate_sample_id(sample.sample_id)
+    except ValueError as exc:
+        raise InputParseError(f"Unsafe sample ID for mosdepth lookup: {exc}") from exc
+
+    summary_rel_candidates = (
+        ("summary", f"{safe_id}.tabular"),
+        ("summary", f"{safe_id}.mosdepth.summary.txt"),
+        (f"{safe_id}.mosdepth.summary.txt",),
     )
     mean_depth = sample.qc.mean_depth
-    for cand in summary_candidates:
-        if cand.is_file():
+    for parts in summary_rel_candidates:
+        cand = safe_child_path(mosdepth_dir, *parts)
+        if cand is not None and cand.is_file():
             mean_depth = parse_mosdepth_summary(cand)
             break
 
     median_depth = sample.qc.median_depth
     profiles = list(sample.coverage_profiles)
 
-    per_base_candidates = (
-        mosdepth_dir / f"{sample.sample_id}.per-base.bed.gz",
-        mosdepth_dir / f"{sample.sample_id}.per-base.bed",
-        mosdepth_dir / "per_base" / f"{sample.sample_id}.per-base.bed.gz",
-        mosdepth_dir / "per_base" / f"{sample.sample_id}.per-base.bed",
+    per_base_rel_candidates = (
+        (f"{safe_id}.per-base.bed.gz",),
+        (f"{safe_id}.per-base.bed",),
+        ("per_base", f"{safe_id}.per-base.bed.gz"),
+        ("per_base", f"{safe_id}.per-base.bed"),
     )
     used_per_base = False
     if rules is not None:
-        for cand in per_base_candidates:
-            if cand.is_file():
+        for parts in per_base_rel_candidates:
+            cand = safe_child_path(mosdepth_dir, *parts)
+            if cand is not None and cand.is_file():
                 masked_median = compute_masked_median_depth(cand, rules.mask_intervals)
                 if masked_median is not None:
                     median_depth = masked_median
@@ -327,13 +337,14 @@ def attach_mosdepth_to_sample(
                 break
 
     if not used_per_base:
-        region_candidates = (
-            mosdepth_dir / f"{sample.sample_id}.bed",
-            mosdepth_dir / f"{sample.sample_id}.regions.bed",
-            mosdepth_dir / "regions" / f"{sample.sample_id}.bed",
+        region_rel_candidates = (
+            (f"{safe_id}.bed",),
+            (f"{safe_id}.regions.bed",),
+            ("regions", f"{safe_id}.bed"),
         )
-        for cand in region_candidates:
-            if cand.is_file():
+        for parts in region_rel_candidates:
+            cand = safe_child_path(mosdepth_dir, *parts)
+            if cand is not None and cand.is_file():
                 profiles.extend(
                     parse_mosdepth_regions(
                         cand,

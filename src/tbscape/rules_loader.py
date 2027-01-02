@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import gzip
 import hashlib
 import json
 from dataclasses import dataclass, field
@@ -11,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from tbscape.security import MAX_GZIP_DECOMPRESSED_BYTES, iter_lines_bounded
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _PACKAGED_RULES_DIR = Path(__file__).resolve().parent / "_rules"
@@ -140,8 +141,11 @@ def _load_optional_who_catalogue(path: Path) -> dict[tuple[str, str], tuple[int,
     if not path.is_file():
         return {}
     entries: dict[tuple[str, str], tuple[int, set[str]]] = {}
-    with gzip.open(path, "rt", encoding="utf-8", errors="replace", newline="") as handle:
-        reader = csv.DictReader(handle, delimiter="\t")
+    try:
+        reader = csv.DictReader(
+            iter_lines_bounded(path, max_bytes=MAX_GZIP_DECOMPRESSED_BYTES),
+            delimiter="\t",
+        )
         for row in reader:
             norm = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
             gene = norm.get("gene") or norm.get("gene_name") or ""
@@ -178,6 +182,8 @@ def _load_optional_who_catalogue(path: Path) -> dict[tuple[str, str], tuple[int,
                 if drug:
                     prev_drugs.add(drug)
                 entries[key] = (min(prev_group, group), prev_drugs)
+    except (OSError, ValueError) as exc:
+        raise RulesVerificationError(f"Unreadable WHO catalogue {path.name}: {exc}") from exc
     return {key: (grp, sorted(drugs)) for key, (grp, drugs) in entries.items()}
 
 

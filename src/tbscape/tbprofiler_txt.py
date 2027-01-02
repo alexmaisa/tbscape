@@ -6,6 +6,7 @@ from pathlib import Path
 
 from tbscape.models import RawVariantInput, SampleAuditInput, SampleMetadata, SampleQCInput
 from tbscape.parsers import InputParseError, _normalize_consequence, _opt_float, _opt_int
+from tbscape.security import MAX_TEXT_BYTES, read_text_bounded, validate_sample_id
 
 _CONFIDENCE_TO_WHO_GROUP: dict[str, int] = {
     "assoc w r": 1,
@@ -86,15 +87,18 @@ def parse_tbprofiler_txt(path: Path) -> SampleAuditInput:
     Preserves missing read-level fields (ad_alt, mean_bq) as None without coercion.
     """
     try:
-        raw_text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError as exc:
+        raw_text = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES, errors="replace")
+    except (OSError, ValueError) as exc:
         raise InputParseError(f"Unreadable TB-Profiler report {path}: {exc}") from exc
 
     if "TBProfiler report" not in raw_text:
         raise InputParseError(f"File does not appear to be a TB-Profiler TXT report: {path}")
 
     lines = raw_text.splitlines()
-    sample_id = path.stem
+    try:
+        sample_id = validate_sample_id(path.stem)
+    except ValueError as exc:
+        raise InputParseError(f"Invalid sample ID in {path}: {exc}") from exc
     strain = ""
     median_depth: float | None = None
     main_lin = ""

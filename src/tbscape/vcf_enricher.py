@@ -2,29 +2,30 @@
 
 from __future__ import annotations
 
-import gzip
 from pathlib import Path
-from typing import Any, TextIO
+from typing import Any
 
 from tbscape.models import RawVariantInput, SampleAuditInput
 from tbscape.rules_loader import RulesBundle
+from tbscape.security import (
+    MAX_GZIP_DECOMPRESSED_BYTES,
+    is_finite_float,
+    iter_lines_bounded,
+    safe_child_path,
+    validate_sample_id,
+)
 
 _OXIDATIVE_SUBS = {("G", "T"), ("C", "A")}
-
-
-def _open_vcf(path: Path) -> TextIO:
-    if path.suffix.lower() == ".gz":
-        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
-    return path.open("r", encoding="utf-8", errors="replace")
 
 
 def _safe_float(raw: str | None) -> float | None:
     if raw is None or raw == "" or raw == ".":
         return None
     try:
-        return float(raw)
+        val = float(raw)
     except ValueError:
         return None
+    return val if is_finite_float(val) else None
 
 
 def _safe_int(raw: str | None) -> int | None:
@@ -34,7 +35,8 @@ def _safe_int(raw: str | None) -> int | None:
         return int(raw)
     except ValueError:
         try:
-            return int(round(float(raw)))
+            fval = float(raw)
+            return int(round(fval)) if is_finite_float(fval) else None
         except ValueError:
             return None
 
@@ -128,39 +130,38 @@ def _build_vcf_index(
     minor_snps = 0
     minor_gt_ca = 0
 
-    with _open_vcf(vcf_path) as handle:
-        for raw_line in handle:
-            if not raw_line or raw_line.startswith("#"):
-                continue
-            parts = raw_line.rstrip("\n").split("\t")
-            if len(parts) < 8:
-                continue
-            try:
-                pos = int(parts[1])
-            except ValueError:
-                continue
-            ref = parts[3]
-            alts = parts[4].split(",")
-            qual_raw = parts[5]
-            info = parse_vcf_info(parts[7])
-            fmt = parse_vcf_format(parts[8], parts[9]) if len(parts) >= 10 else {}
-            pos_index.add(pos)
+    for raw_line in iter_lines_bounded(vcf_path, max_bytes=MAX_GZIP_DECOMPRESSED_BYTES):
+        if not raw_line or raw_line.startswith("#"):
+            continue
+        parts = raw_line.rstrip("\n").split("\t")
+        if len(parts) < 8:
+            continue
+        try:
+            pos = int(parts[1])
+        except ValueError:
+            continue
+        ref = parts[3]
+        alts = parts[4].split(",")
+        qual_raw = parts[5]
+        info = parse_vcf_info(parts[7])
+        fmt = parse_vcf_format(parts[8], parts[9]) if len(parts) >= 10 else {}
+        pos_index.add(pos)
 
-            for alt_idx, alt in enumerate(alts):
-                if alt == ".":
-                    continue
-                metrics = extract_vcf_record_metrics(qual_raw, info, fmt, alt_idx)
-                exact_index[(pos, ref, alt)] = metrics
-                # Generic low-VAF oxidative transversion burst tally on SNPs.
-                if len(ref) == 1 and len(alt) == 1:
-                    dp = metrics["dp"]
-                    ao = metrics["ad_alt"]
-                    if dp is not None and dp > 0 and ao is not None:
-                        obs_vaf = ao / dp
-                        if 0.0 < obs_vaf < minor_upper_vaf:
-                            minor_snps += 1
-                            if (ref.upper(), alt.upper()) in _OXIDATIVE_SUBS:
-                                minor_gt_ca += 1
+        for alt_idx, alt in enumerate(alts):
+            if alt == ".":
+                continue
+            metrics = extract_vcf_record_metrics(qual_raw, info, fmt, alt_idx)
+            exact_index[(pos, ref, alt)] = metrics
+            # Generic low-VAF oxidative transversion burst tally on SNPs.
+            if len(ref) == 1 and len(alt) == 1:
+                dp = metrics["dp"]
+                ao = metrics["ad_alt"]
+                if dp is not None and dp > 0 and ao is not None:
+                    obs_vaf = ao / dp
+                    if 0.0 < obs_vaf < minor_upper_vaf:
+                        minor_snps += 1
+                        if (ref.upper(), alt.upper()) in _OXIDATIVE_SUBS:
+                            minor_gt_ca += 1
 
     return exact_index, pos_index, minor_snps, minor_gt_ca
 
@@ -228,9 +229,13 @@ def attach_vcf_quality_to_sample(
 
 
 def find_companion_vcf(sample_id: str, vcf_dir: Path) -> Path | None:
-    """Locate a matching companion VCF(.gz) for sample_id inside vcf_dir."""
-    for name in (f"{sample_id}.vcf", f"{sample_id}.vcf.gz"):
-        cand = vcf_dir / name
-        if cand.is_file():
+    """Locate a matching companion VCF(.gz) for sample_id safely inside vcf_dir."""
+    try:
+        safe_id = validate_sample_id(sample_id)
+    except ValueError:
+        return None
+    for name in (f"{safe_id}.vcf", f"{safe_id}.vcf.gz"):
+        cand = safe_child_path(vcf_dir, name)
+        if cand is not None and cand.is_file():
             return cand
     return None

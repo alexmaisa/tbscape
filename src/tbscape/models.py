@@ -52,7 +52,7 @@ TransmissionTier = Literal[
 class SampleQCInput(BaseModel):
     """Sample-level quality metrics (missing values stay None, never 0)."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
 
     median_depth: float | None = None
     mean_depth: float | None = None
@@ -63,7 +63,7 @@ class SampleQCInput(BaseModel):
 class RawVariantInput(BaseModel):
     """Upstream variant record accepted by TBScape before normalization."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
 
     chrom: str
     pos: int | None = None
@@ -92,7 +92,7 @@ class RawVariantInput(BaseModel):
 class CoverageProfileInput(BaseModel):
     """Pre-summarized locus depth profile for targeted large-deletion auditing."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
 
     gene: str
     cds_start_1based: int | None = None
@@ -189,7 +189,7 @@ class EpistasisOutcome(BaseModel):
 class SampleAuditInput(BaseModel):
     """Complete input payload for single-sample TBScape auditing."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
 
     sample_id: str
     qc: SampleQCInput = Field(default_factory=SampleQCInput)

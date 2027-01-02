@@ -12,6 +12,7 @@ import argparse
 import csv
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -292,7 +293,8 @@ def evaluate_pdst(
             if pred == AMBIGUOUS_TBSCAPE:
                 ambiguous_excluded.append(sample_id)
                 continue
-            assert isinstance(pred, int)
+            if not isinstance(pred, int):
+                continue
             pairs.append((pred, truth))
             if pred != truth:
                 discordant.append({"accession_id": sample_id, "pred": pred, "truth": truth})
@@ -319,15 +321,35 @@ def _read_table(path: Path) -> list[dict[str, str]]:
         ]
 
 
+_FORMULA_PREFIXES = ("=", "+", "@", "\t", "\r")
+_NUMERIC_LITERAL_RE = re.compile(r"^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+
+
+def _sanitize_csv_cell(value: str) -> str:
+    if not value:
+        return value
+    if value.startswith(_FORMULA_PREFIXES):
+        return "'" + value
+    if value.startswith("-") and not _NUMERIC_LITERAL_RE.match(value):
+        return "'" + value
+    return value
+
+
 def _export_eval_rows_csv(rows: list[dict[str, str]], drugs: list[str], output_path: Path) -> None:
     fieldnames = ["accession_id", "qc_status", "qc_pass_flag", "bdq_epistasis_status"]
     fieldnames.extend(f"drug_{normalize_drug_name(d)}" for d in drugs)
     ordered = sorted(rows, key=lambda item: item.get("accession_id", ""))
+    sanitized = [
+        {k: _sanitize_csv_cell(str(row.get(k, ""))) for k in fieldnames}
+        for row in ordered
+    ]
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
+        writer = csv.DictWriter(
+            handle, fieldnames=fieldnames, extrasaction="ignore", lineterminator="\n"
+        )
         writer.writeheader()
-        writer.writerows(ordered)
+        writer.writerows(sanitized)
 
 
 def main() -> int:

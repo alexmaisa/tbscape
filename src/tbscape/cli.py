@@ -144,7 +144,7 @@ def audit(
         sample = _load_input_by_format(input_path, input_format)
         if companion_vcf is not None:
             sample = attach_vcf_quality_to_sample(sample, companion_vcf, rules=bundle)
-    except (InputParseError, OSError) as exc:
+    except (InputParseError, OSError, EOFError, ValueError) as exc:
         typer.echo(f"Failed to parse input: {exc}", err=True)
         raise typer.Exit(code=4) from exc
 
@@ -256,7 +256,7 @@ def batch(
                     transmission_cluster_tier=cluster_tier,
                 )
             )
-    except InputParseError as exc:
+    except (InputParseError, OSError, EOFError, ValueError) as exc:
         typer.echo(f"Failed to parse batch input: {exc}", err=True)
         raise typer.Exit(code=4) from exc
 

@@ -33,19 +33,17 @@ def assign_heteroresistance_tier(
     missing_depth = ad is None or dp is None
 
     if vaf >= float(cfg["fixed_min_vaf"]):
-        if missing_depth:
+        if ad is None or dp is None:
             warnings.append("QUALITY_UNVERIFIED_EXTERNAL_CALL")
             return "FIXED_VARIANT", warnings
-        assert ad is not None and dp is not None
         if ad >= int(cfg["fixed_min_ad_alt"]) and dp >= int(cfg["fixed_min_dp"]):
             return "FIXED_VARIANT", warnings
         return "FILTERED_NOISE", warnings
 
     if vaf >= float(cfg["major_min_vaf"]):
-        if missing_depth:
+        if ad is None or dp is None:
             warnings.append("QUALITY_UNVERIFIED_EXTERNAL_CALL")
             return "MAJOR_HETERORESISTANCE", warnings
-        assert ad is not None and dp is not None
         if ad >= int(cfg["major_min_ad_alt"]) and dp >= int(cfg["major_min_dp"]):
             warnings.append("HETERORESISTANT_MAJOR")
             return "MAJOR_HETERORESISTANCE", warnings

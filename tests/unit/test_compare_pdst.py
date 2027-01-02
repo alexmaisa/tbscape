@@ -208,7 +208,7 @@ def test_compare_pdst_cli_json_and_input_dir(tmp_path: Path) -> None:
 
     out_json = tmp_path / "out_json.json"
     export_csv = tmp_path / "exported_calls.csv"
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         [
             sys.executable,
             str(SCRIPTS_DIR / "compare_pdst.py"),
@@ -260,7 +260,7 @@ def test_compare_pdst_cli_json_and_input_dir(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     out_input = tmp_path / "out_input.json"
-    subprocess.run(
+    subprocess.run(  # noqa: S603
         [
             sys.executable,
             str(SCRIPTS_DIR / "compare_pdst.py"),

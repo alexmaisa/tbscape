@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import csv
+import io
 from pathlib import Path
 from typing import Any
 
 from tbscape.rules_loader import RulesBundle
+from tbscape.security import sanitize_csv_cell
 
 MASTER_CSV_COLUMNS: list[str] = [
     "accession_id",
@@ -207,20 +209,35 @@ def audit_to_master_row(
     }
 
 
+def render_master_csv(
+    audits: list[dict[str, Any]],
+    bpalm_genes: set[str] | None = None,
+    rules: RulesBundle | None = None,
+) -> str:
+    """Render deterministic, formula-safe, accession-sorted master CSV text."""
+    rows = [
+        audit_to_master_row(audit, bpalm_genes=bpalm_genes, rules=rules) for audit in audits
+    ]
+    rows.sort(key=lambda row: str(row["accession_id"]))
+    sanitized_rows = [
+        {col: sanitize_csv_cell(row.get(col, "")) for col in MASTER_CSV_COLUMNS}
+        for row in rows
+    ]
+    buf = io.StringIO()
+    writer = csv.DictWriter(buf, fieldnames=MASTER_CSV_COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(sanitized_rows)
+    return buf.getvalue()
+
+
 def export_master_csv(
     audits: list[dict[str, Any]],
     output_path: Path,
     bpalm_genes: set[str] | None = None,
     rules: RulesBundle | None = None,
 ) -> Path:
-    """Write deterministic, accession-sorted master CSV cohort export."""
-    rows = [
-        audit_to_master_row(audit, bpalm_genes=bpalm_genes, rules=rules) for audit in audits
-    ]
-    rows.sort(key=lambda row: str(row["accession_id"]))
+    """Write deterministic, formula-safe, accession-sorted master CSV cohort export."""
+    rendered = render_master_csv(audits, bpalm_genes=bpalm_genes, rules=rules)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with output_path.open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=MASTER_CSV_COLUMNS)
-        writer.writeheader()
-        writer.writerows(rows)
+    output_path.write_text(rendered, encoding="utf-8", newline="")
     return output_path

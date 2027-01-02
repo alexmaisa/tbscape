@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
 
 from tbscape.models import RawVariantInput, SampleAuditInput, SampleMetadata, SampleQCInput
+from tbscape.security import MAX_TEXT_BYTES, read_text_bounded, validate_sample_id
 from tbscape.vcf_enricher import (
     extract_vcf_record_metrics,
     parse_vcf_format,
@@ -24,9 +26,12 @@ def _opt_float(value: Any) -> float | None:
     if value is None or value == "" or value == ".":
         return None
     try:
-        return float(value)
+        parsed = float(value)
     except (TypeError, ValueError) as exc:
         raise InputParseError(f"Invalid float metadata value: {value!r}") from exc
+    if not math.isfinite(parsed):
+        raise InputParseError(f"Non-finite float metadata value rejected: {value!r}")
+    return parsed
 
 
 def _opt_int(value: Any) -> int | None:
@@ -60,17 +65,20 @@ def _normalize_consequence(raw_type: str) -> str:
 def parse_tbscape_json(path: Path) -> SampleAuditInput:
     """Parse a native TBScape single-sample JSON file."""
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raw_text = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES)
+        payload = json.loads(raw_text)
+    except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
         raise InputParseError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise InputParseError(f"Expected JSON object in {path}")
     # Support fixture wrapper format {"input": {...}} transparently.
     inner = payload.get("input") if "input" in payload and "sample_id" not in payload else payload
     try:
-        return SampleAuditInput.model_validate(inner)
-    except ValidationError as exc:
+        sample = SampleAuditInput.model_validate(inner)
+        validated_id = validate_sample_id(sample.sample_id)
+    except (ValidationError, ValueError) as exc:
         raise InputParseError(f"Invalid TBScape sample schema in {path}: {exc}") from exc
+    return sample.model_copy(update={"sample_id": validated_id})
 
 
 _CONFIDENCE_TO_WHO_GROUP: dict[str, int] = {
@@ -123,14 +131,18 @@ def _extract_who_group_v6(entry: dict[str, Any], is_dr_bucket: bool) -> int | No
 def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
     """Parse a TB-Profiler v4-v6 result JSON into a canonical SampleAuditInput."""
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raw_text = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES)
+        payload = json.loads(raw_text)
+    except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
         raise InputParseError(f"Invalid TB-Profiler JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise InputParseError(f"Expected JSON object in {path}")
 
     raw_id = str(payload.get("id") or "").strip()
-    sample_id = path.stem if raw_id in ("", "tbprofiler") else raw_id
+    try:
+        sample_id = validate_sample_id(path.stem if raw_id in ("", "tbprofiler") else raw_id)
+    except ValueError as exc:
+        raise InputParseError(f"Invalid sample ID in {path}: {exc}") from exc
     raw_qc = payload.get("qc")
     qc_block: dict[str, Any] = raw_qc if isinstance(raw_qc, dict) else {}
 
@@ -234,8 +246,8 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
 def parse_vcf_file(path: Path) -> SampleAuditInput:
     """Parse a minimal VCF file into a SampleAuditInput (preserving missing fields as None)."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except UnicodeDecodeError as exc:
+        lines = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES).splitlines()
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise InputParseError(f"Unreadable VCF file {path}: {exc}") from exc
 
     if not any(line.startswith("#CHROM") for line in lines):
@@ -295,8 +307,12 @@ def parse_vcf_file(path: Path) -> SampleAuditInput:
 def parse_snp_dists_matrix(path: Path) -> dict[str, int]:
     """Return each sample's minimum pairwise core-SNP distance to any other sample."""
     try:
-        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    except UnicodeDecodeError as exc:
+        lines = [
+            ln
+            for ln in read_text_bounded(path, max_bytes=MAX_TEXT_BYTES).splitlines()
+            if ln.strip()
+        ]
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise InputParseError(f"Unreadable snp-dists matrix {path}: {exc}") from exc
 
     if len(lines) < 2:

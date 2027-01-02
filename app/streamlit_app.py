@@ -6,14 +6,12 @@ Install optional UI dependencies with `uv sync --extra ui` and launch with:
 
 from __future__ import annotations
 
-import csv
-import io
 import tempfile
 from pathlib import Path
 
 import streamlit as st
 
-from tbscape.cohort_exporter import MASTER_CSV_COLUMNS, audit_to_master_row
+from tbscape.cohort_exporter import audit_to_master_row, render_master_csv
 from tbscape.engine import audit_sample_model, dumps_deterministic
 from tbscape.parsers import (
     InputParseError,
@@ -22,11 +20,25 @@ from tbscape.parsers import (
     parse_vcf_file,
 )
 from tbscape.rules_loader import load_rules_bundle
+from tbscape.security import sanitize_filename_stem
 from tbscape.tbprofiler_txt import parse_tbprofiler_txt
+
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB per uploaded file
+MAX_UPLOAD_FILES = 200
+_ALLOWED_SUFFIXES = {".json", ".txt", ".vcf"}
+
+
+def _safe_suffix(filename: str) -> str:
+    suffix = Path(filename).suffix.lower()
+    return suffix if suffix in _ALLOWED_SUFFIXES else ".tmp"
 
 
 def _parse_uploaded(filename: str, content: bytes, fmt: str):
-    suffix = Path(filename).suffix or ".tmp"
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise InputParseError(
+            f"Uploaded file exceeds maximum allowed size ({MAX_UPLOAD_BYTES // (1024 * 1024)} MiB)."
+        )
+    suffix = _safe_suffix(filename)
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         tmp.write(content)
         tmp_path = Path(tmp.name)
@@ -38,6 +50,10 @@ def _parse_uploaded(filename: str, content: bytes, fmt: str):
         if fmt == "vcf":
             return parse_vcf_file(tmp_path)
         return parse_tbscape_json(tmp_path)
+    except InputParseError as exc:
+        # Scrub temporary host filesystem path from UI-facing error messages.
+        cleaned = str(exc).replace(str(tmp_path), Path(filename).name)
+        raise InputParseError(cleaned) from exc
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -67,16 +83,22 @@ def main() -> None:
         st.info("Upload sample files above to run an offline deterministic TBScape audit.")
         return
 
+    if len(uploaded) > MAX_UPLOAD_FILES:
+        st.error(f"Batch exceeds maximum allowed file count ({MAX_UPLOAD_FILES}).")
+        return
+
     audits = []
     errors = []
     for item in uploaded:
+        safe_name = Path(item.name).name
+        safe_id = sanitize_filename_stem(safe_name)
         try:
-            sample = _parse_uploaded(item.name, item.getvalue(), fmt)
-            sample = sample.model_copy(update={"sample_id": Path(item.name).stem})
-            sample.metadata.accession_id = Path(item.name).stem
+            sample = _parse_uploaded(safe_name, item.getvalue(), fmt)
+            sample = sample.model_copy(update={"sample_id": safe_id})
+            sample.metadata.accession_id = safe_id
             audits.append(audit_sample_model(sample, rules=bundle))
         except InputParseError as exc:
-            errors.append(f"{item.name}: {exc}")
+            errors.append(f"{safe_name}: {exc}")
 
     for msg in errors:
         st.error(msg)
@@ -99,13 +121,10 @@ def main() -> None:
     st.subheader("Cohort Audit Summary")
     st.dataframe(rows, use_container_width=True)
 
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=MASTER_CSV_COLUMNS)
-    writer.writeheader()
-    writer.writerows(rows)
+    csv_text = render_master_csv(audits, rules=bundle)
     st.download_button(
         label="Download Master CSV",
-        data=buf.getvalue().encode("utf-8"),
+        data=csv_text.encode("utf-8"),
         file_name="tbscape_master.csv",
         mime="text/csv",
     )

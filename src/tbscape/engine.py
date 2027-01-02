@@ -266,5 +266,5 @@ def audit_sample_dict(
 
 
 def dumps_deterministic(data: dict[str, Any]) -> str:
-    """Serialize audit output deterministically with sorted keys."""
-    return json.dumps(data, indent=2, sort_keys=True) + "\n"
+    """Serialize audit output deterministically with strict RFC-8259 JSON."""
+    return json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n"
