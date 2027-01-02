@@ -213,8 +213,10 @@ def test_bounded_readers_and_corrupt_gzip_exit_code_4(tmp_path: Path) -> None:
 
 
 def test_streamlit_upload_limits_and_path_scrubbing() -> None:
-    st_app = _load_module("streamlit_app_sec", REPO_ROOT / "app" / "streamlit_app.py")
     assert sanitize_filename_stem("../../weird name!.json") == "weird_name"
+
+    pytest.importorskip("streamlit")
+    st_app = _load_module("streamlit_app_sec", REPO_ROOT / "app" / "streamlit_app.py")
     assert st_app._safe_suffix("sample.json") == ".json"
     assert st_app._safe_suffix("sample.exe") == ".tmp"
 
