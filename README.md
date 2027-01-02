@@ -11,7 +11,14 @@ TBScape is an offline Python CLI and library that audits *Mycobacterium tubercul
 
 TBScape serves research and surveillance auditing. The software does not replace phenotypic drug susceptibility testing (pDST), guide individual patient prescribing, or process nontuberculous mycobacteria (NTM) or plasmid-bearing non-MTBC organisms. It performs no read alignment, de novo assembly, core-genome alignment, or phylogenetic inference.
 
-For standalone VCF inputs without `INFO/WHO_GROUP` tags, native grading covers Tier 1 LoF rules and borderline `rpoB` markers. Full offline SNP and missense WHO grading on raw VCFs requires supplying a single local catalog (`who_catalogue_v3.tsv.gz` primary, or legacy `who_catalogue_v2.tsv.gz`) externally via `scripts/build_rules.py --who-catalogue`. WHO Mutation Catalogues are licensed under **CC BY-NC-SA 3.0 IGO** and are **not** redistributed inside this MIT-licensed repository.
+For standalone VCF inputs without `INFO/WHO_GROUP` tags, native grading covers Tier 1 LoF rules and borderline `rpoB` markers (flagged with `BORDERLINE_RIF_NATIVE_GRADED`). Full offline SNP and missense WHO grading on raw VCFs requires supplying a single local catalog (`who_catalogue_v3.tsv.gz` primary, or legacy `who_catalogue_v2.tsv.gz`) externally via `scripts/build_rules.py --who-catalogue`. WHO Mutation Catalogues are licensed under **CC BY-NC-SA 3.0 IGO** and are **not** redistributed inside this MIT-licensed repository.
+
+Key analytical caveats reported explicitly in outputs:
+
+- Short-read unphased epistasis uses binomial Wilson one-sided 95% clonality (`VAF >= 0.90`, lower bound `>= 0.85`) and cannot exclude 1–10% intact-pump subclones without long-read phasing or pDST.
+- `8-oxoG` detection uses `F1R2`/`F2R1` orientation tags when present; otherwise it emits `OXIDATIVE_DAMAGE_SAMPLE_CAUTION_UNVERIFIED_ORIENTATION`.
+- *In silico* probe windows approximate linear 1D genomic overlap and do not model molecular beacon probe melting thermodynamics (except explicit Ultra Tm-excluded silent variants).
+- BPaLM drugs with low genotypic sensitivity or unvalidated clinical pDST carry explicit `drug_npv_caveats`.
 
 Companion `--vcf` (`audit`) and `--vcf-dir` (`batch`) options enrich pre-annotated inputs (such as `TB-Profiler` JSONs) with exact read-level VCF metrics (`mean_bq = QA/AO`, `mean_mq = MQM`, `qual`, `SAF`/`SAR`). Standalone `-f vcf` mode expects VCFs pre-annotated with `INFO/GENE` and `HGVS`; TBScape does not perform full variant-effect annotation.
 
@@ -54,12 +61,12 @@ uv sync --extra ui
 ### Container (Docker, Podman, or Apptainer)
 
 ```bash
-docker build -t tbscape:1.1.0 .
-docker run --rm tbscape:1.1.0 --version
+docker build -t tbscape:1.2.0 .
+docker run --rm tbscape:1.2.0 --version
 
 # Drop-in rootless alternative:
-podman build -t tbscape:1.1.0 .
-podman run --rm tbscape:1.1.0 --version
+podman build -t tbscape:1.2.0 .
+podman run --rm tbscape:1.2.0 --version
 ```
 
 The OCI image also runs on HPC clusters via Apptainer/Singularity once built or pulled from a container registry.

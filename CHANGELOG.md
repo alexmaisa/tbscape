@@ -4,6 +4,62 @@ All notable changes to TBScape appear in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2027-01-02
+
+Minor release implementing all Fase P0 and Fase P1 scientific, fail-closed, and security
+hardening fixes from the four-discipline audit, advancing `OUTPUT_SCHEMA_VERSION` to `"1.3.0"`
+(additive JSON and CSV fields) and upgrading the rules bundle to `2027.01.2` (manifest SHA-256
+`f2e5df4b372c`).
+
+### Added
+- Binomial Wilson one-sided 95% clonality checks (`src/tbscape/_stats.py`) and
+  `src/tbscape/_epistasis_rules.py` enforcing `VAF>=0.90`, `Wilson_lower>=0.85`, and `ad_alt<=dp`
+  / VAF drift checks (`VAF_AD_DP_INCONSISTENT`) with explicit short-read phasing caveats.
+- `EPISTASIS_PUTATIVE_MMPS5_CONFIRM_PDST` status for `mmpS5`-only LoF instead of hard override
+  to `EPISTATICALLY_SUSCEPTIBLE`.
+- Three-way deletion probe-escape taxonomy: `PROBE_DROPOUT_INDETERMINATE_DELETION`
+  (`xpert_probe_dropout_flag = 1`, `xpert_escape_flag = 0`),
+  `ESCAPE_LARGE_DELETION_WILDTYPE_FN`, and `LARGE_DELETION_PROBE_OVERLAP_UNKNOWN`.
+- Fail-closed minor heteroresistance tier `UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED` when any of
+  the 5 required read metrics (`ad_alt`, `dp`, `mean_bq`, `mean_mq`, strand alt counts) is
+  missing; verified minor-only drug calls emit `RESISTANT_MINOR_HETERO` or
+  `RESISTANT_INTERIM_MINOR_HETERO`.
+- Fail-closed `mosdepth` regions-BED guard (`--allow-degraded-region-bed`), recording
+  `deletion_audit_status` in JSON/CSV and `execution_flags` in JSON.
+- Clinical WHO `dr_profile` (`RR-TB`, `Hr-TB`) with `dr_profile_ambiguity_flags`,
+  `clinical_stratification` (INH/MFX resistance-level tiers, borderline RIF caveat),
+  `drug_npv_caveats`, and `FBID_DLM_CROSS_RESISTANCE_UNCERTAIN`.
+- Multi-caller VCF metric extraction (`src/tbscape/_vcf_metrics.py`), `FILTER` enforcement
+  (`--include-filtered-vcf`), orientation-aware `8-oxoG` detection (`F1R2`/`F2R1`), anti-ReDoS
+  HGVS utilities (`src/tbscape/_hgvs_utils.py`), and dynamic `fabG1-inhA` operon offset logic.
+- Additive master CSV columns: `qc_status`, `deletion_audit_status`,
+  `dr_profile_ambiguity_flags`, and `xpert_probe_dropout_flag`.
+- `sensitivity_analysis_ambiguous_as_resistant`,
+  `sensitivity_analysis_ambiguous_as_susceptible`, and
+  `sensitivity_analysis_excluding_minor_hetero` in `scripts/compare_pdst.py`.
+- Security controls `S-01`–`S-07`: BED bounds/overlap checks, Wilson domain checks, VCF
+  `MAX_ALTS_PER_RECORD`/`MAX_ALLELE_LEN` caps, batch symlink checks, bundle schema validation
+  (exit code `3`), linear HGVS regexes, and bounded table reads in `compare_pdst.py`.
+- Regression test suite `tests/unit/test_v1_2_0_p0_p1_regressions.py` and YAML-to-H37Rv
+  reference-allele verification in `tests/unit/test_rules_integrity.py`.
+
+### Fixed
+- Corrected `rpoC p.Gly432Ala` to `p.Gly433Ala`, removed dead `rpoA` rules, added `rpoC
+  p.Ala172Val`/`p.Pro1040Arg`, and moved `rpoC p.Gly594Glu` and `p.Glu1092Asp` to neutral
+  lineage exclusions.
+- Aligned `gyrB_qrdr` to H37Rv `492-505` (`6713-6754`), expanded `oxyR_ahpC_igr` to `-54..-5`
+  with surrogate logic, added `eis` `c.-14C>T` amikacin specificity, enabled per-drug `rrs`
+  neutral probe-shift checks, and excluded Ultra Tm-silent variants (`p.Phe433Phe`,
+  `p.Gln432Gln`).
+- Preserved separate `levofloxacin`/`moxifloxacin`/`ofloxacin`/`ciprofloxacin` drug keys
+  instead of forcing FQ collapse; Xpert MTB/XDR aggregates `fluoroquinolones`, `levofloxacin`,
+  and `moxifloxacin` only.
+- Fixed trimmed sliding-window block-length inflation (`40 bp` vs `60 bp`), applied fraction-based
+  low-mappability mask checks to both complete and partial deletions, and removed the
+  `pct_reads_mapped` proxy for `breadth_10x_pct`.
+- Preserved `atpE` + ambiguous `mmpL5` clofazimine isolation in `engine.py` and verified all
+  `tbprofiler-txt` `pos`-only VCF enrichments against H37Rv sequences.
+
 ## [1.1.0] - 2027-01-02
 
 Minor release updating the primary mutation standard to WHO Mutation Catalogue 3rd edition

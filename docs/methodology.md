@@ -1,8 +1,8 @@
 # TBScape Methodology and Data Contract
 
 This document defines the scientific rules, algorithmic precedence, quality gates, and output
-schema (`OUTPUT_SCHEMA_VERSION = "1.2.0"`) implemented by TBScape `v1.1.0` (rule bundle
-`2027.01.1`, manifest SHA-256 `c9e87afdf072`) against *Mycobacterium tuberculosis* H37Rv
+schema (`OUTPUT_SCHEMA_VERSION = "1.3.0"`) implemented by TBScape `v1.2.0` (rule bundle
+`2027.01.2`, manifest SHA-256 `f2e5df4b372c`) against *Mycobacterium tuberculosis* H37Rv
 (`NC_000962.3` / `AL123456.3`, `4,411,532 bp`) and the WHO *Catalogue of mutations in
 M. tuberculosis complex and their association with drug resistance* (3rd edition, 2026;
 single-catalog legacy compatibility with 2nd edition, 2023).
@@ -61,14 +61,14 @@ before execution:
    ambiguous/subclonal suppressor LoF (propagated only to drugs with resistance calls).
    Independent non-`Rv0678` resistance calls (such as `Rv1979c` for clofazimine) are never
    overwritten.
-2. Clonal suppression and pigeonhole guard: Both SNV/indel variants and large deletions of
-   `Rv0678` are evaluated. Complete `mmpL5`/`mmpS5` deletions override `Rv0678` resistance
-   unconditionally. Unphased SNV/indel `mmpL5`/`mmpS5` LoF overrides require
-   `max_lof_vaf >= 0.75`, `max_lof_vaf >= max_rv_vaf - 0.10`, pigeonhole non-disjointness
-   (`rv_vaf + max_lof_vaf > 1.0` for every `Rv0678` variant), and either clonal `Rv0678`
-   (`min_rv_vaf >= 0.75`) or bounded intact-pump background (`1 - max_lof_vaf <= 0.10`).
-   Overrides driven by `mmpS5`-only LoF carry an `audit_note` highlighting sparser clinical
-   pDST evidence than `mmpL5`.
+2. Clonal suppression and binomial guard: Both SNV/indel variants and large deletions of
+   `Rv0678` are evaluated. Complete `mmpL5` deletions override `Rv0678` resistance; complete
+   `mmpS5`-only deletions or clonal `mmpS5`-only LoF emit
+   `EPISTASIS_PUTATIVE_MMPS5_CONFIRM_PDST` without overriding to susceptible. Unphased
+   SNV/indel `mmpL5` LoF overrides require `VAF >= 0.90`, one-sided 95% Wilson lower bound
+   `>= 0.85`, consistent `ad_alt <= dp` and `|VAF - ad_alt/dp| <= 0.15`, and VAF concordance
+   relative to `Rv0678`. Short-read unphased data cannot mathematically exclude 1–10%
+   intact-pump subclones without long-read phasing or pDST.
 3. Ambiguity preservation: Subclonal, pigeonhole-failing, VAF-discordant, missing-VAF
    `mmpL5`/`mmpS5` LoF, or `PARTIAL_LARGE_DELETION` of `mmpL5`/`mmpS5` paired with `Rv0678`
    resistance emits `EPISTASIS_AMBIGUOUS_HETEROGENEOUS`. Fully overridden isolates return
@@ -102,10 +102,11 @@ unambiguously matched to an annotated call.
 - `MAJOR_HETERORESISTANCE`: `0.20 <= VAF < 0.75` (`AD >= 5`, `DP >= 10` when present; updated
   from `DP >= 20` in rule bundle `2027.01.1` to remove the non-monotonic `10-19x` drop cliff).
 - `MINOR_HETERORESISTANCE_WARNING`: `0.03 <= VAF < 0.20`, suppressed to `FILTERED_NOISE` on
-  `LOW_DEPTH_CAUTION` or `FAIL_QC` samples. Every present read-level gate (`AD >= 5`,
-  `DP >= 50`, `mean_bq >= 20.0`, `mean_mq >= 20.0`, and bidirectional alt reads when both
-  strands are present) is enforced independently even when `mean_bq` is absent. Missing
-  `mean_bq` or depth appends `QUALITY_UNVERIFIED_EXTERNAL_CALL`.
+  `LOW_DEPTH_CAUTION` or `FAIL_QC` samples. All 5 read-level metrics (`ad_alt`, `dp`,
+  `mean_bq`, `mean_mq`, and `strand_fwd_alt`/`strand_rev_alt`) are mandatory; if any is
+  missing, TBScape fails closed with `UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED` (non-callable).
+  Verified minor-only resistance calls emit `RESISTANT_MINOR_HETERO` or
+  `RESISTANT_INTERIM_MINOR_HETERO` in `drug_calls`.
 - `FILTERED_NOISE`: variants below minor thresholds or failing any present read gate. Any
   resistance variant downgraded to `FILTERED_NOISE` emits
   `RESISTANCE_VARIANT_FILTERED_AS_NOISE`; noise-filtered `rpoB` markers do not set sample-level
