@@ -357,7 +357,7 @@ def write_manifest(rules_dir: Path) -> None:
         if path.is_file() and path.name != "manifest.json":
             files[path.name] = sha256_file(path)
     manifest = {
-        "bundle_version": "2027.01.0",
+        "bundle_version": "2027.01.1",
         "reference_accession": CANONICAL_CHROM,
         "files_sha256": files,
     }
@@ -370,7 +370,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build checksum-locked TBScape rules bundle.")
     parser.add_argument("--gff3", type=Path, help="Local NC_000962.3 GFF3 (.gff or .gff.gz)")
     parser.add_argument("--fasta", type=Path, help="Local NC_000962.3 FASTA (.fna or .fna.gz)")
-    parser.add_argument("--who-catalogue", type=Path, help="Optional WHO Catalogue v2 TSV/CSV")
+    parser.add_argument("--who-catalogue", type=Path, help="Optional WHO Catalogue v3/v2 TSV/CSV")
+    parser.add_argument(
+        "--who-catalogue-version",
+        choices=("v3", "v2"),
+        default="v3",
+        help="Target filename version for --who-catalogue (default: v3).",
+    )
     parser.add_argument("--flank-bp", type=int, default=1000)
     args = parser.parse_args()
 
@@ -480,7 +486,12 @@ def main() -> int:
     )
 
     if args.who_catalogue:
-        dest = RULES_DIR / "who_catalogue_v2.tsv.gz"
+        dest_name = (
+            "who_catalogue_v2.tsv.gz"
+            if args.who_catalogue_version == "v2" or "v2" in args.who_catalogue.name.lower()
+            else "who_catalogue_v3.tsv.gz"
+        )
+        dest = RULES_DIR / dest_name
         if args.who_catalogue.suffix == ".gz":
             shutil.copy2(args.who_catalogue, dest)
         else:

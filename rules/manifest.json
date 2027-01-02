@@ -1,5 +1,5 @@
 {
-  "bundle_version": "2027.01.0",
+  "bundle_version": "2027.01.1",
   "files_sha256": {
     "compensatory_loci.yaml": "8da22b8034372516440357038f29ea5537f5d575a6ace63ed1d6403eb7efde72",
     "diagnostic_panels.yaml": "09e93ea7402615a48fab2eced010aefc43ab7c58f6a24e788be484a7ebc1a284",
@@ -10,8 +10,8 @@
     "mtb_loci_seqs.json": "65bef2f51a8ac454764234c349af89a4f840c7e55e734c87dea193396b24da59",
     "neutral_exclusions.yaml": "b5a434f36a0934ebc267493dfb3a39d9b18898fae1ea46ab64a212ad23d5ea0a",
     "nomenclature_aliases.yaml": "2c2478448babfc314f3b7f15d1dc4d391dd111f6edc90ff3a23c74fb29a4d7e6",
-    "thresholds.yaml": "a92db85d97b681be37397d32cff88aa11f91ed4d86f3b17477c76ba97a384d07",
-    "who_expert_rules.yaml": "e8139d0868e068b989c41fd571adf4756940616de22d3f6a4b7ff94d12198021"
+    "thresholds.yaml": "e888e15c49ac0379b743b495bf6ed4279e4d6e88460882b2033405eb2500dd26",
+    "who_expert_rules.yaml": "645d7847784aad3a134a9308eff4fef430e39b6ba90ddfa142fce92bbaa172ca"
   },
   "reference_accession": "NC_000962.3"
 }

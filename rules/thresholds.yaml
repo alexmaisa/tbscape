@@ -13,7 +13,7 @@ heteroresistance:
   fixed_min_dp: 10
   major_min_vaf: 0.20
   major_min_ad_alt: 5
-  major_min_dp: 20
+  major_min_dp: 10
   minor_min_vaf: 0.03
   minor_min_ad_alt: 5
   minor_min_dp: 50
