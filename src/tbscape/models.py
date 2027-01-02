@@ -84,6 +84,7 @@ class RawVariantInput(BaseModel):
     strand_fwd_alt: int | None = Field(default=None, ge=0)
     strand_rev_alt: int | None = Field(default=None, ge=0)
     who_group: int | None = Field(default=None, ge=1, le=5)
+    drug_who_groups: dict[str, int] | None = None
     drugs: list[str] | None = None
     source_tool: str = "unknown"
     is_complete_deletion: bool = False
@@ -147,14 +148,20 @@ class NormalizedVariant(BaseModel):
     strand_fwd_alt: int | None
     strand_rev_alt: int | None
     who_group: int | None
+    drug_who_groups: dict[str, int] | None = None
     source_tool: str
     drugs: list[str] = Field(default_factory=list)
     xpert_xdr_target: str | None = None
     heteroresistance_tier: HeteroresistanceTier | None = None
     base_call: str | None = None
+    drug_base_calls: dict[str, str] = Field(default_factory=dict)
     borderline_rif_mutation: bool = False
     is_complete_deletion: bool = False
     warnings: list[str] = Field(default_factory=list)
+
+    def call_for_drug(self, drug: str) -> str | None:
+        """Return drug-specific WHO call when available, otherwise global base_call."""
+        return self.drug_base_calls.get(drug, self.base_call)
 
 
 class DeletionCall(BaseModel):
@@ -184,6 +191,7 @@ class EpistasisOutcome(BaseModel):
     audit_note: str
     raw_rv0678_preserved: bool
     overridden_drugs: list[str] = Field(default_factory=list)
+    ambiguous_drugs: list[str] = Field(default_factory=list)
 
 
 class SampleAuditInput(BaseModel):

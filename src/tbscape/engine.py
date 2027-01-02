@@ -6,12 +6,20 @@ import json
 from typing import Any
 
 from tbscape import OUTPUT_SCHEMA_VERSION, __version__
-from tbscape.compensatory_scorer import score_compensatory_variants
+from tbscape.compensatory_scorer import (
+    has_eis_promoter_lof_epistasis_candidate,
+    score_compensatory_variants,
+)
 from tbscape.coverage_auditor import audit_deletion_profile, evaluate_sample_qc
 from tbscape.diagnostic_sim import simulate_diagnostics
-from tbscape.epistasis_engine import RESISTANCE_CALLS, grade_variant, resolve_bdq_cfz_epistasis
+from tbscape.epistasis_engine import (
+    RESISTANCE_CALLS,
+    grade_variant,
+    resolve_bdq_cfz_epistasis,
+)
 from tbscape.models import (
     DeletionCall,
+    EpistasisOutcome,
     NormalizedVariant,
     SampleAuditInput,
     TransmissionTier,
@@ -26,20 +34,42 @@ _CALL_SEVERITY = {
     "SUSCEPTIBLE_INTERIM": 2,
     "SUSCEPTIBLE_BENIGN": 1,
 }
+_NON_PROBE_COMPENSATORY = {"rpoA", "rpoC"}
+
+
+def _is_rv0678_fully_overridden(epistasis: EpistasisOutcome) -> bool:
+    return epistasis.status == "EPISTATICALLY_SUSCEPTIBLE" and (
+        "bedaquiline" in epistasis.overridden_drugs and "clofazimine" in epistasis.overridden_drugs
+    )
 
 
 def _pick_primary_call(
     graded: list[NormalizedVariant],
     deletions: dict[str, DeletionCall],
+    epistasis: EpistasisOutcome,
     rules: RulesBundle,
 ) -> str:
-    candidates: list[str] = [
-        var.base_call
-        for var in graded
-        if var.base_call is not None and var.heteroresistance_tier != "FILTERED_NOISE"
-    ]
+    rv_overridden = _is_rv0678_fully_overridden(epistasis)
+    candidates: list[str] = []
+    for var in graded:
+        if var.gene in _NON_PROBE_COMPENSATORY or var.heteroresistance_tier == "FILTERED_NOISE":
+            continue
+        if rv_overridden and var.gene == "Rv0678":
+            continue
+        if var.drugs:
+            for drug in var.drugs:
+                d_call = var.call_for_drug(drug)
+                if d_call is not None and not (
+                    var.gene == "Rv0678" and drug in epistasis.overridden_drugs
+                ):
+                    candidates.append(d_call)
+        elif var.base_call is not None:
+            candidates.append(var.base_call)
+
     tier1_lof = set(rules.who_expert_rules["tier1_lof_genes"])
     for gene, del_call in deletions.items():
+        if rv_overridden and gene == "Rv0678":
+            continue
         if gene in tier1_lof and del_call.classification in (
             "COMPLETE_GENE_DELETION",
             "PARTIAL_LARGE_DELETION",
@@ -47,7 +77,7 @@ def _pick_primary_call(
             candidates.append("RESISTANT_INTERIM")
 
     if not candidates:
-        return "SUSCEPTIBLE"
+        return "EPISTATICALLY_SUSCEPTIBLE" if rv_overridden else "SUSCEPTIBLE"
     return max(candidates, key=lambda label: _CALL_SEVERITY.get(label, 0))
 
 
@@ -127,7 +157,17 @@ def audit_sample_model(
         for gene, del_call in deletions.items()
         if del_call.classification == "COMPLETE_GENE_DELETION"
     }
-    epistasis = resolve_bdq_cfz_epistasis(graded, bundle, complete_deleted_genes=complete_deleted)
+    partial_deleted = {
+        gene
+        for gene, del_call in deletions.items()
+        if del_call.classification == "PARTIAL_LARGE_DELETION"
+    }
+    epistasis = resolve_bdq_cfz_epistasis(
+        graded,
+        bundle,
+        complete_deleted_genes=complete_deleted,
+        partial_deleted_genes=partial_deleted,
+    )
     (
         diagnostics,
         xpert_escape_flag,
@@ -147,21 +187,32 @@ def audit_sample_model(
     comp_genes = set(bundle.compensatory_loci["paired_primary_requirements"])
     tier1_lof = bundle.who_expert_rules["tier1_lof_genes"]
     drug_calls: dict[str, Any] = {}
+    independent_bdq_cfz_r: set[str] = set()
     rif_variants: list[str] = []
 
     for var in graded:
         if var.gene in comp_genes or var.heteroresistance_tier == "FILTERED_NOISE":
             continue
-        if var.gene == "rpoB" and var.base_call in RESISTANCE_CALLS and var.who_hgvs:
+        if (
+            var.gene == "rpoB"
+            and var.call_for_drug("rifampicin") in RESISTANCE_CALLS
+            and var.who_hgvs
+        ):
             rif_variants.append(var.who_hgvs)
         for drug in var.drugs:
-            if var.base_call is None:
+            d_call = var.call_for_drug(drug)
+            if d_call is None:
                 continue
+            if var.gene != "Rv0678" and d_call in RESISTANCE_CALLS and drug in (
+                "bedaquiline",
+                "clofazimine",
+            ):
+                independent_bdq_cfz_r.add(drug)
             existing = drug_calls.get(drug)
-            if existing is None or _CALL_SEVERITY.get(var.base_call, 0) > _CALL_SEVERITY.get(
+            if existing is None or _CALL_SEVERITY.get(d_call, 0) > _CALL_SEVERITY.get(
                 existing, 0
             ):
-                drug_calls[drug] = var.base_call
+                drug_calls[drug] = d_call
 
     for gene, del_call in deletions.items():
         if gene in tier1_lof and del_call.classification in (
@@ -169,6 +220,8 @@ def audit_sample_model(
             "PARTIAL_LARGE_DELETION",
         ):
             for drug in tier1_lof[gene]:
+                if gene != "Rv0678" and drug in ("bedaquiline", "clofazimine"):
+                    independent_bdq_cfz_r.add(drug)
                 existing = drug_calls.get(drug)
                 if existing is None or _CALL_SEVERITY["RESISTANT_INTERIM"] > _CALL_SEVERITY.get(
                     existing, 0
@@ -182,37 +235,55 @@ def audit_sample_model(
         "RESISTANT_INTERIM",
     ):
         for drug in ("bedaquiline", "clofazimine"):
-            if drug in epistasis.overridden_drugs:
+            if drug in epistasis.overridden_drugs and drug not in independent_bdq_cfz_r:
                 drug_calls[drug] = "EPISTATICALLY_SUSCEPTIBLE"
-            elif drug == "bedaquiline":
-                drug_calls[drug] = epistasis.status
             elif (
-                drug == "clofazimine"
-                and epistasis.status == "EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
-                and drug_calls.get("clofazimine") in RESISTANCE_CALLS
+                drug in epistasis.ambiguous_drugs
+                and drug not in independent_bdq_cfz_r
+                and drug_calls.get(drug) in RESISTANCE_CALLS
             ):
                 drug_calls[drug] = "EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
+            elif (
+                drug == "bedaquiline"
+                and drug not in independent_bdq_cfz_r
+                and epistasis.status in RESISTANCE_CALLS
+            ):
+                drug_calls[drug] = epistasis.status
 
     drug_calls["rifampicin_variants"] = sorted(set(rif_variants))
 
-    warnings = sorted(
-        {w for var in graded for w in var.warnings}
-        | set(diag_warnings)
-        | set(sample.sample_warnings)
-    )
+    rv_overridden = _is_rv0678_fully_overridden(epistasis)
+    var_warnings: set[str] = set()
+    for var in graded:
+        for w in var.warnings:
+            if w == "BORDERLINE_RIF_MUTATION" and var.heteroresistance_tier == "FILTERED_NOISE":
+                continue
+            var_warnings.add(w)
+    if has_eis_promoter_lof_epistasis_candidate(graded, deletions, bundle):
+        var_warnings.add("EIS_PROMOTER_LOF_EPISTASIS_CANDIDATE")
+
+    warnings = sorted(var_warnings | set(diag_warnings) | set(sample.sample_warnings))
     r_tiers = [
         var.heteroresistance_tier
         for var in graded
-        if var.base_call in RESISTANCE_CALLS
+        if var.gene not in _NON_PROBE_COMPENSATORY
+        and not (rv_overridden and var.gene == "Rv0678")
         and var.heteroresistance_tier is not None
         and var.heteroresistance_tier != "FILTERED_NOISE"
+        and (
+            var.base_call in RESISTANCE_CALLS
+            or any(var.call_for_drug(d) in RESISTANCE_CALLS for d in var.drugs)
+        )
     ]
     unique_r_tiers = set(r_tiers)
     primary_tier = (
         r_tiers[0] if len(unique_r_tiers) == 1 else ("MIXED" if len(unique_r_tiers) > 1 else None)
     )
-    borderline_rif = any(var.borderline_rif_mutation for var in graded)
-    primary_call = _pick_primary_call(graded, deletions, bundle)
+    borderline_rif = any(
+        var.borderline_rif_mutation and var.heteroresistance_tier != "FILTERED_NOISE"
+        for var in graded
+    )
+    primary_call = _pick_primary_call(graded, deletions, epistasis, bundle)
 
     return {
         "bdq_epistasis_note": epistasis.audit_note,
