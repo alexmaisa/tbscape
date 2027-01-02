@@ -572,3 +572,79 @@ def test_s05_stale_rules_schema_exit_3_and_s07_compare_pdst_sensitivity(tmp_path
         )["deletion_audit_status"]
         == "NOT_EVALUATED_MISSING_COVERAGE_INPUT"
     )
+
+
+def test_v121_minor_only_rv0678_and_atpe_preserve_minor_hetero_status() -> None:
+    rules = load_rules_bundle()
+    # Minor-only Rv0678 p.Glu104* paired with FILTERED_NOISE mmpL5 (mirrors ERR2510260)
+    rv_minor = audit_sample_dict(
+        {
+            "sample_id": "V121_RV0678_MINOR",
+            "qc": QC_PASS,
+            "variants": [
+                {
+                    "chrom": "NC_000962.3",
+                    "pos": 779300,
+                    "gene": "Rv0678",
+                    "who_hgvs": "p.Glu104*",
+                    "consequence": "stop_gained",
+                    "vaf": 0.173,
+                    "ad_alt": 9,
+                    "dp": 52,
+                    "mean_bq": 32.0,
+                    "mean_mq": 60.0,
+                    "strand_fwd_alt": 5,
+                    "strand_rev_alt": 4,
+                    "who_group": 1,
+                },
+                {
+                    "chrom": "NC_000962.3",
+                    "pos": 778000,
+                    "gene": "mmpL5",
+                    "who_hgvs": "p.Ser160*",
+                    "consequence": "stop_gained",
+                    "vaf": 0.152,
+                    "ad_alt": 7,
+                    "dp": 46,
+                    "mean_bq": 32.0,
+                    "mean_mq": 60.0,
+                    "strand_fwd_alt": 3,
+                    "strand_rev_alt": 4,
+                    "who_group": 3,
+                },
+            ],
+        },
+        rules=rules,
+    )
+    assert rv_minor["bdq_epistasis_status"] == "RESISTANT_MINOR_HETERO"
+    assert rv_minor["drug_calls"]["bedaquiline"] == "RESISTANT_MINOR_HETERO"
+    assert rv_minor["drug_calls"]["clofazimine"] == "RESISTANT_MINOR_HETERO"
+    assert "MINOR_HETERORESISTANCE_DRIVEN" in rv_minor["dr_profile_ambiguity_flags"]
+
+    # Minor-only direct target atpE p.Asp28Val similarly preserves minor-hetero status
+    atpe_minor = audit_sample_dict(
+        {
+            "sample_id": "V121_ATPE_MINOR",
+            "qc": QC_PASS,
+            "variants": [
+                {
+                    "chrom": "NC_000962.3",
+                    "pos": 1461127,
+                    "gene": "atpE",
+                    "who_hgvs": "p.Asp28Val",
+                    "consequence": "missense",
+                    "vaf": 0.12,
+                    "ad_alt": 12,
+                    "dp": 100,
+                    "mean_bq": 32.0,
+                    "mean_mq": 60.0,
+                    "strand_fwd_alt": 6,
+                    "strand_rev_alt": 6,
+                    "who_group": 1,
+                }
+            ],
+        },
+        rules=rules,
+    )
+    assert atpe_minor["bdq_epistasis_status"] == "RESISTANT_MINOR_HETERO"
+    assert atpe_minor["drug_calls"]["bedaquiline"] == "RESISTANT_MINOR_HETERO"

@@ -237,8 +237,7 @@ def audit_sample_model(
                     drug_calls[drug] = "RESISTANT_INTERIM"
 
     if epistasis.status in (
-        {"EPISTATICALLY_SUSCEPTIBLE", "RESISTANT", "RESISTANT_INTERIM"}
-        | EPISTASIS_AMBIGUOUS_STATUSES
+        {"EPISTATICALLY_SUSCEPTIBLE"} | RESISTANCE_CALLS | EPISTASIS_AMBIGUOUS_STATUSES
     ):
         for drug in ("bedaquiline", "clofazimine"):
             if drug in epistasis.overridden_drugs and drug not in independent_bdq_cfz_r:
@@ -257,6 +256,7 @@ def audit_sample_model(
                 drug == "bedaquiline"
                 and drug not in independent_bdq_cfz_r
                 and epistasis.status in RESISTANCE_CALLS
+                and drug_calls.get(drug) not in RESISTANCE_CALLS
             ):
                 drug_calls[drug] = epistasis.status
 

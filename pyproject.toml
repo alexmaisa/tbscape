@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tbscape"
-version = "1.2.0"
+version = "1.2.1"
 description = "Deterministic, offline Python CLI and library for auditing Mycobacterium tuberculosis WGS diagnostic escape, large deletions, epistasis, and compensatory mutations."
 readme = "README.md"
 license = { file = "LICENSE" }

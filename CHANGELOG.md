@@ -4,6 +4,18 @@ All notable changes to TBScape appear in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2027-01-02
+
+Patch release preserving minor-heteroresistance suffixes on bedaquiline epistasis and drug
+calls (`OUTPUT_SCHEMA_VERSION` stays `"1.3.0"`, rules bundle stays `2027.01.2`).
+
+### Fixed
+- `epistasis_engine.resolve_bdq_cfz_epistasis()` now propagates `RESISTANT_MINOR_HETERO` and
+  `RESISTANT_INTERIM_MINOR_HETERO` for minor-only `Rv0678` or `atpE` resistance variants
+  (detected on real cohort sample `ERR2510260`).
+- `engine.audit_sample_model()` no longer overwrites per-drug minor-heteroresistance
+  bedaquiline calls with an un-suffixed `epistasis.status`.
+
 ## [1.2.0] - 2027-01-02
 
 Minor release implementing all Fase P0 and Fase P1 scientific, fail-closed, and security
