@@ -128,3 +128,79 @@ def test_compensatory_and_neutral_lists_are_disjoint() -> None:
         comp_set = set(comp.get(gene, []))
         excl_set = {item["variant"] for item in excl.get(gene, [])}
         assert comp_set.isdisjoint(excl_set), f"Overlap between Tier 1 and neutral list in {gene}"
+
+
+def test_all_yaml_rule_mutations_match_h37rv_reference_sequence() -> None:
+    """Guard against wrong-reference-allele dead rules across all YAML rule files (G-01)."""
+    import re
+
+    from tbscape.normalizer import _AA1_TO_AA3, _CODON_AA1
+
+    seqs: dict[str, dict[str, Any]] = json.loads(
+        (RULES_DIR / "mtb_loci_seqs.json").read_text(encoding="utf-8")
+    )
+    comp_map = {"A": "T", "T": "A", "C": "G", "G": "C"}
+    prot_re = re.compile(r"^p\.([A-Z][a-z]{2})(\d+)([A-Z][a-z]{2}|\*|fs|=)$")
+    up_re = re.compile(r"^c\.-(\d+)([ACGT])>([ACGT])$")
+
+    def _assert_mut(gene: str, notation: str, ctx: str) -> None:
+        assert gene in seqs, f"{ctx}: unknown gene {gene}"
+        rec = seqs[gene]
+        pm = prot_re.match(notation)
+        if pm:
+            ref_aa, cod_s, _ = pm.groups()
+            cod = int(cod_s)
+            cds = str(rec["cds_seq_oriented"])
+            assert cod * 3 <= len(cds), f"{ctx}: {gene} {notation} codon out of range"
+            actual_aa1 = _CODON_AA1[cds[(cod - 1) * 3 : cod * 3]]
+            assert _AA1_TO_AA3[actual_aa1] == ref_aa, (
+                f"{ctx}: {gene} {notation} ref mismatch (H37Rv={_AA1_TO_AA3[actual_aa1]})"
+            )
+            return
+        um = up_re.match(notation)
+        if um:
+            dist, ref_b, _ = um.groups()
+            d = int(dist)
+            ws = int(rec["window_start_1based"])
+            wseq = str(rec["window_seq_plus"])
+            if rec["strand"] == "+":
+                pos = int(rec["cds_start_1based"]) - d
+                actual_b = wseq[pos - ws]
+            else:
+                pos = int(rec["cds_end_1based"]) + d
+                actual_b = comp_map[wseq[pos - ws]]
+            assert actual_b == ref_b, (
+                f"{ctx}: {gene} {notation} ref mismatch (H37Rv={actual_b} at {pos})"
+            )
+
+    comp = _load_yaml("compensatory_loci.yaml")["tier1_confirmed_mutations"]
+    for gene, muts in comp.items():
+        for m in muts:
+            _assert_mut(gene, str(m), "compensatory_loci.yaml")
+
+    excl_doc = _load_yaml("neutral_exclusions.yaml")
+    for section in ("excluded_neutral_markers", "probe_neutral_lineage_markers"):
+        for gene, items in excl_doc[section].items():
+            for item in items:
+                _assert_mut(gene, str(item["variant"]), f"neutral_exclusions.{section}")
+
+    who = _load_yaml("who_expert_rules.yaml")
+    for m in who["borderline_rpob_mutations"]:
+        _assert_mut("rpoB", str(m), "who_expert_rules.borderline_rpob_mutations")
+    for tier_key, gene_map in who["moxifloxacin_mic_stratification"].items():
+        for gene, muts in gene_map.items():
+            for m in muts:
+                _assert_mut(gene, str(m), f"moxifloxacin_mic_stratification.{tier_key}")
+
+    aliases = _load_yaml("nomenclature_aliases.yaml")
+    for key, gene in (("rpob_numbering", "rpoB"), ("gyrb_numbering", "gyrB")):
+        for _leg, canon in aliases[key]["known_aliases"].items():
+            _assert_mut(gene, str(canon), f"nomenclature_aliases.{key}")
+    diag = _load_yaml("diagnostic_panels.yaml")["assays"]
+    for gene, muts in diag["xpert_mtb_rif_ultra"]["tm_excluded_silent_variants"].items():
+        for m in muts:
+            _assert_mut(gene, str(m), "diagnostic_panels.ultra_tm_excluded")
+    for target in diag["xpert_mtb_xdr"]["targets"]:
+        for _drug, muts in target.get("allele_specific_drugs", {}).items():
+            for m in muts:
+                _assert_mut(str(target["gene"]), str(m), f"diagnostic_panels.{target['id']}")

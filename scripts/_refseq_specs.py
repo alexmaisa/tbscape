@@ -54,13 +54,13 @@ CORE_LOCI_SPECS: list[dict[str, Any]] = [
         "gene": "gyrA",
         "locus_tag": "Rv0006",
         "role": "essential_target",
-        "drugs": ["fluoroquinolones"],
+        "drugs": ["levofloxacin", "moxifloxacin"],
     },
     {
         "gene": "gyrB",
         "locus_tag": "Rv0005",
         "role": "essential_target",
-        "drugs": ["fluoroquinolones"],
+        "drugs": ["levofloxacin", "moxifloxacin"],
     },
     {
         "gene": "rrs",

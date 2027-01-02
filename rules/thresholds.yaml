@@ -11,21 +11,28 @@ heteroresistance:
   fixed_min_vaf: 0.75
   fixed_min_ad_alt: 5
   fixed_min_dp: 10
+  fixed_extreme_strand_bias_min_ad: 10
   major_min_vaf: 0.20
   major_min_ad_alt: 5
   major_min_dp: 10
+  major_require_bidirectional_min_ad: 5
+  fixed_major_min_mean_bq: 15.0
+  fixed_major_min_mean_mq: 15.0
   minor_min_vaf: 0.03
   minor_min_ad_alt: 5
   minor_min_dp: 50
   minor_min_mean_bq: 20.0
   minor_min_mean_mq: 20.0
+  minor_require_complete_read_metrics: true
   require_bidirectional_strand_when_present: true
   oxidative_damage_min_minor_gt_ca: 10
   oxidative_damage_min_gt_ca_fraction: 0.70
 
 epistasis:
-  rv0678_mmpl5_fixed_lof_min_vaf: 0.75
+  rv0678_mmpl5_fixed_lof_min_vaf: 0.90
+  rv0678_mmpl5_min_wilson_lower_95: 0.85
   rv0678_mmpl5_vaf_tolerance: 0.10
+  rv0678_mmpl5_max_vaf_ad_dp_drift: 0.15
 
 deletion_audit:
   window_size_bp: 50
@@ -39,6 +46,8 @@ deletion_audit:
   partial_deletion_min_bp: 50
   partial_deletion_min_cds_fraction: 0.10
   subclonal_deletion_min_bp: 100
+  mask_overlap_max_fraction: 0.20
+  min_unmasked_bed_coverage_fraction: 0.95
 
 transmission_clustering:
   # Walker et al., Lancet Infectious Diseases (2013)

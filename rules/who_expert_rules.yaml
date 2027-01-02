@@ -103,3 +103,43 @@ bpalm_genes:
   - "fgd1"
   - "gyrA"
   - "gyrB"
+
+# Moxifloxacin MIC stratification (WHO Catalogue guidance for high-dose MFX consideration).
+moxifloxacin_mic_stratification:
+  high_level_mfx_mutations:
+    gyrA:
+      - "p.Asp94Gly"
+      - "p.Asp94Asn"
+      - "p.Asp94Tyr"
+      - "p.Asp94His"
+      - "p.Gly88Cys"
+      - "p.Gly88Ala"
+    gyrB:
+      - "p.Glu501Asp"
+  low_level_mfx_mutations:
+    gyrA:
+      - "p.Ala90Val"
+      - "p.Ser91Pro"
+      - "p.Asp94Ala"
+    gyrB:
+      - "p.Asp461Asn"
+      - "p.Asn499Asp"
+
+# Isoniazid resistance-level stratification (high-level katG vs low-level inhA/fabG1 promoter).
+inh_high_level_genes:
+  - "katG"
+inh_low_level_genes:
+  - "inhA"
+  - "fabG1"
+
+# Genes where nitroimidazole (DLM vs PTM) cross-resistance is empirically asymmetric.
+nitroimidazole_asymmetric_caveat_genes:
+  - "fbiD"
+
+# Drugs with low genotypic sensitivity / unavailable pDST requiring explicit NPV caveats.
+low_genotypic_sensitivity_drugs:
+  bedaquiline: "LOW_GENOTYPIC_SENSITIVITY_CONFIRM_PDST"
+  clofazimine: "LOW_GENOTYPIC_SENSITIVITY_CONFIRM_PDST"
+  linezolid: "LOW_GENOTYPIC_SENSITIVITY_CONFIRM_PDST"
+  delamanid: "LOW_GENOTYPIC_SENSITIVITY_CONFIRM_PDST"
+  pretomanid: "NO_CLINICAL_PDST_VALIDATION_CONFIRM_PDST"

@@ -22,6 +22,10 @@ assays:
     drugs_covered:
     - rifampicin
     practical_vaf_lod: 0.2
+    tm_excluded_silent_variants:
+      rpoB:
+      - p.Phe433Phe
+      - p.Gln432Gln
     targets:
     - id: rpoB1
       gene: rpoB
@@ -111,13 +115,14 @@ assays:
     - id: oxyR_ahpC_igr
       gene: ahpC
       coord_type: upstream_nt
-      start: -50
+      start: -54
       end: -5
       drugs:
       - isoniazid
-      note: Indirect/compensatory surrogate promoter region upstream of ahpC.
+      surrogate_compensatory: true
+      note: Indirect/compensatory surrogate promoter region upstream of ahpC (covers c.-48 to c.-52).
       genomic_chrom: NC_000962.3
-      genomic_start_1based: 2726143
+      genomic_start_1based: 2726139
       genomic_end_1based: 2726188
     - id: gyrA_qrdr
       gene: gyrA
@@ -132,13 +137,13 @@ assays:
     - id: gyrB_qrdr
       gene: gyrB
       coord_type: codon
-      start: 493
+      start: 492
       end: 505
       drugs:
       - fluoroquinolones
-      note: Camus (2002) H37Rv numbering 493-505 (Cepheid insert legacy 531-544).
+      note: Camus (2002) H37Rv numbering 492-505 (Cepheid insert legacy 531-544, offset -39).
       genomic_chrom: NC_000962.3
-      genomic_start_1based: 6716
+      genomic_start_1based: 6713
       genomic_end_1based: 6754
     - id: rrs_1396_1417
       gene: rrs
@@ -160,6 +165,9 @@ assays:
       drugs:
       - kanamycin
       - amikacin
+      allele_specific_drugs:
+        amikacin:
+        - c.-14C>T
       genomic_chrom: NC_000962.3
       genomic_start_1based: 2715338
       genomic_end_1based: 2715374

@@ -190,11 +190,62 @@ _CATALOGUE_CANDIDATES = (
     "who_catalogue_v2.tsv.gz",
 )
 _DRUG_ALIASES_CAT: dict[str, str] = {
-    "levofloxacin": "fluoroquinolones",
-    "moxifloxacin": "fluoroquinolones",
-    "ofloxacin": "fluoroquinolones",
-    "ciprofloxacin": "fluoroquinolones",
+    "lfx": "levofloxacin",
+    "mfx": "moxifloxacin",
+    "ofx": "ofloxacin",
+    "cip": "ciprofloxacin",
+    "fq": "fluoroquinolones",
+    "fluoroquinolone": "fluoroquinolones",
 }
+
+
+def _validate_bundle_schema(
+    thresholds: dict[str, Any],
+    who_expert_rules: dict[str, Any],
+    diagnostic_panels: dict[str, Any],
+) -> None:
+    """Ensure required v1.2.0 schema keys exist; fail cleanly with exit code 3 otherwise."""
+    req_het = (
+        "fixed_major_min_mean_bq",
+        "fixed_major_min_mean_mq",
+        "major_require_bidirectional_min_ad",
+        "fixed_extreme_strand_bias_min_ad",
+        "minor_require_complete_read_metrics",
+    )
+    het = thresholds.get("heteroresistance")
+    if not isinstance(het, dict) or any(k not in het for k in req_het):
+        raise RulesVerificationError(
+            "thresholds.yaml missing required v1.2.0 heteroresistance keys"
+        )
+    req_epi = (
+        "rv0678_mmpl5_fixed_lof_min_vaf",
+        "rv0678_mmpl5_min_wilson_lower_95",
+        "rv0678_mmpl5_vaf_tolerance",
+        "rv0678_mmpl5_max_vaf_ad_dp_drift",
+    )
+    epi = thresholds.get("epistasis")
+    if not isinstance(epi, dict) or any(k not in epi for k in req_epi):
+        raise RulesVerificationError("thresholds.yaml missing required v1.2.0 epistasis keys")
+    req_del = ("mask_overlap_max_fraction", "min_unmasked_bed_coverage_fraction")
+    del_cfg = thresholds.get("deletion_audit")
+    if not isinstance(del_cfg, dict) or any(k not in del_cfg for k in req_del):
+        raise RulesVerificationError(
+            "thresholds.yaml missing required v1.2.0 deletion_audit keys"
+        )
+    req_who = (
+        "moxifloxacin_mic_stratification",
+        "inh_high_level_genes",
+        "inh_low_level_genes",
+        "nitroimidazole_asymmetric_caveat_genes",
+        "low_genotypic_sensitivity_drugs",
+    )
+    if any(k not in who_expert_rules for k in req_who):
+        raise RulesVerificationError(
+            "who_expert_rules.yaml missing required v1.2.0 stratification keys"
+        )
+    assays = diagnostic_panels.get("assays")
+    if not isinstance(assays, dict) or "xpert_mtb_rif_ultra" not in assays:
+        raise RulesVerificationError("diagnostic_panels.yaml missing required assay definitions")
 
 
 def _select_who_catalogue_path(rules_dir: Path) -> Path | None:
@@ -287,6 +338,10 @@ def load_rules_bundle(rules_dir: Path = DEFAULT_RULES_DIR) -> RulesBundle:
     if not isinstance(loci_seqs, dict):
         raise RulesVerificationError("Expected JSON object in mtb_loci_seqs.json")
 
+    thresholds = _read_yaml(rules_dir / "thresholds.yaml")
+    who_expert_rules = _read_yaml(rules_dir / "who_expert_rules.yaml")
+    diagnostic_panels = _read_yaml(rules_dir / "diagnostic_panels.yaml")
+    _validate_bundle_schema(thresholds, who_expert_rules, diagnostic_panels)
     who_cat, who_per_drug = _load_optional_who_catalogue(_select_who_catalogue_path(rules_dir))
     return RulesBundle(
         rules_dir=rules_dir,
@@ -294,12 +349,12 @@ def load_rules_bundle(rules_dir: Path = DEFAULT_RULES_DIR) -> RulesBundle:
         reference_accession=str(manifest["reference_accession"]),
         manifest_sha256=manifest_sha,
         loci_doc=_read_yaml(rules_dir / "mtb_loci_h37rv.yaml"),
-        diagnostic_panels=_read_yaml(rules_dir / "diagnostic_panels.yaml"),
-        who_expert_rules=_read_yaml(rules_dir / "who_expert_rules.yaml"),
+        diagnostic_panels=diagnostic_panels,
+        who_expert_rules=who_expert_rules,
         nomenclature_aliases=_read_yaml(rules_dir / "nomenclature_aliases.yaml"),
         compensatory_loci=_read_yaml(rules_dir / "compensatory_loci.yaml"),
         neutral_exclusions=_read_yaml(rules_dir / "neutral_exclusions.yaml"),
-        thresholds=_read_yaml(rules_dir / "thresholds.yaml"),
+        thresholds=thresholds,
         loci_seqs=loci_seqs,
         mask_intervals=_read_bed_intervals(rules_dir / "mask_regions_h37rv.bed"),
         who_catalogue=who_cat,

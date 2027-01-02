@@ -6,13 +6,17 @@ note: >-
 
 excluded_neutral_markers:
   rpoC:
-    # Classic lineage-associated non-compensatory polymorphism in MTBC
+    # Classic lineage-associated non-compensatory polymorphisms in MTBC
     - variant: "p.Ala542Ala"
       lineage_note: "Synonymous polymorphism"
     - variant: "p.Pro1040Pro"
       lineage_note: "Synonymous lineage marker"
     - variant: "p.Gly594Gly"
       lineage_note: "Synonymous variant"
+    - variant: "p.Gly594Glu"
+      lineage_note: "Lineage 4 (Haarlem/LAM) neutral phylogenetic marker present in RIF-S isolates"
+    - variant: "p.Glu1092Asp"
+      lineage_note: "Lineage 2 (Beijing) neutral phylogenetic marker present in RIF-S isolates"
   rpoA: []
   ahpC:
     - variant: "c.-88G>A"

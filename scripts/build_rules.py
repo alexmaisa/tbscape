@@ -175,7 +175,7 @@ def write_manifest(rules_dir: Path) -> None:
         if path.is_file() and path.name != "manifest.json":
             files[path.name] = sha256_file(path)
     manifest = {
-        "bundle_version": "2027.01.1",
+        "bundle_version": "2027.01.2",
         "reference_accession": CANONICAL_CHROM,
         "files_sha256": files,
     }
