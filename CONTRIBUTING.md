@@ -33,11 +33,14 @@ uv sync --all-extras
 
 - Runtime Python modules do not hardcode genomic coordinates, codon offsets, or WHO confidence
   grades.
-- Updates to `rules/*.yaml`, `rules/*.bed`, `rules/*.json`, or `rules/who_catalogue_v2.tsv.gz`
-  are generated or verified via `scripts/build_rules.py` together with refreshed SHA-256
-  digests in `rules/manifest.json`.
+- Updates to `rules/*.yaml`, `rules/*.bed`, `rules/*.json`, or an external local catalog
+  (`who_catalogue_v3.tsv.gz` or legacy `who_catalogue_v2.tsv.gz`) are generated or verified
+  via `scripts/build_rules.py` together with refreshed SHA-256 digests in
+  `rules/manifest.json`.
 - Pull requests modifying biological rules cite primary standards (NCBI RefSeq `NC_000962.3`,
-  WHO Mutation Catalogue 2nd edition, or official rapid assay specifications).
+  WHO Mutation Catalogue 3rd edition (2026) or 2nd edition (2023), or official rapid assay
+  specifications) and must pass H37Rv allele and bundle-schema checks in
+  `tests/unit/test_rules_integrity.py`.
 
 ## Quality Checks
 
