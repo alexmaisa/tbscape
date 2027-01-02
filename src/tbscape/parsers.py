@@ -17,16 +17,37 @@ from tbscape.security import (
     validate_sample_id,
 )
 from tbscape.vcf_enricher import (
-    extract_vcf_record_metrics,
-    parse_vcf_format,
-    parse_vcf_info,
+    normalize_consequence as _normalize_consequence,
+)
+from tbscape.vcf_enricher import (
+    parse_vcf_file,
 )
 
-__all__ = ["InputParseError"]
+__all__ = [
+    "InputParseError",
+    "parse_snp_dists_matrix",
+    "parse_tbprofiler_json",
+    "parse_tbscape_json",
+    "parse_vcf_file",
+]
+
+_MISSING_TOKENS = {"", ".", "na", "n/a"}
+_DRUG_ALIASES: dict[str, str] = {
+    "levofloxacin": "fluoroquinolones",
+    "moxifloxacin": "fluoroquinolones",
+    "ofloxacin": "fluoroquinolones",
+    "ciprofloxacin": "fluoroquinolones",
+}
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"Non-standard JSON constant rejected: {token!r}")
 
 
 def _opt_float(value: Any) -> float | None:
-    if value is None or value == "" or value == ".":
+    if value is None:
+        return None
+    if isinstance(value, str) and value.strip().lower() in _MISSING_TOKENS:
         return None
     try:
         parsed = float(value)
@@ -38,7 +59,9 @@ def _opt_float(value: Any) -> float | None:
 
 
 def _opt_int(value: Any) -> int | None:
-    if value is None or value == "" or value == ".":
+    if value is None:
+        return None
+    if isinstance(value, str) and value.strip().lower() in _MISSING_TOKENS:
         return None
     try:
         return int(value)
@@ -46,30 +69,23 @@ def _opt_int(value: Any) -> int | None:
         raise InputParseError(f"Invalid integer metadata value: {value!r}") from exc
 
 
-def _normalize_consequence(raw_type: str) -> str:
-    lowered = raw_type.lower()
-    if "frameshift" in lowered:
-        return "frameshift"
-    if "stop_gained" in lowered or "nonsense" in lowered:
-        return "stop_gained"
-    if "start_lost" in lowered:
-        return "start_lost"
-    if "large_deletion" in lowered or "feature_ablation" in lowered:
-        return "large_deletion"
-    if "synonymous" in lowered:
-        return "synonymous"
-    if "upstream" in lowered or "promoter" in lowered:
-        return "promoter"
-    if "inframe" in lowered:
-        return "inframe_indel"
-    return "missense"
+def _validate_vaf(value: Any) -> float | None:
+    parsed = _opt_float(value)
+    if parsed is None:
+        return None
+    if parsed < 0.0 or parsed > 1.05:
+        raise InputParseError(
+            f"VAF out of valid fraction range [0.0, 1.0]: {value!r} "
+            "(percentages must be converted to fractions)"
+        )
+    return min(parsed, 1.0)
 
 
 def parse_tbscape_json(path: Path) -> SampleAuditInput:
     """Parse a native TBScape single-sample JSON file."""
     try:
         raw_text = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES)
-        payload = json.loads(raw_text)
+        payload = json.loads(raw_text, parse_constant=_reject_json_constant)
     except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
         raise InputParseError(f"Invalid JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
@@ -97,19 +113,33 @@ _GENE_ALIASES: dict[str, str] = {
 }
 
 
-def _extract_who_group_v6(entry: dict[str, Any], is_dr_bucket: bool) -> int | None:
+def _extract_drug_who_info(
+    entry: dict[str, Any], is_dr_bucket: bool
+) -> tuple[int | None, dict[str, int] | None, list[str] | None]:
     explicit = _opt_int(entry.get("who_group"))
-    if explicit is not None:
-        return explicit
-
+    per_drug: dict[str, int] = {}
+    extracted_drugs: set[str] = set()
     confs: list[int] = []
+
+    def _record(raw_drug: Any, raw_conf: Any) -> None:
+        drug_clean = str(raw_drug or "").strip().lower()
+        drug_canon = _DRUG_ALIASES.get(drug_clean, drug_clean)
+        if drug_canon:
+            extracted_drugs.add(drug_canon)
+        mapped = (
+            _CONFIDENCE_TO_WHO_GROUP.get(str(raw_conf).strip().lower()) if raw_conf else None
+        )
+        if mapped is not None:
+            confs.append(mapped)
+            if drug_canon:
+                prev = per_drug.get(drug_canon)
+                per_drug[drug_canon] = mapped if prev is None else min(prev, mapped)
+
     drugs_list = entry.get("drugs")
     if isinstance(drugs_list, list):
         for item in drugs_list:
-            if isinstance(item, dict) and item.get("confidence"):
-                mapped = _CONFIDENCE_TO_WHO_GROUP.get(str(item["confidence"]).strip().lower())
-                if mapped is not None:
-                    confs.append(mapped)
+            if isinstance(item, dict):
+                _record(item.get("drug"), item.get("confidence"))
 
     consequences = entry.get("consequences")
     if isinstance(consequences, list):
@@ -119,23 +149,27 @@ def _extract_who_group_v6(entry: dict[str, Any], is_dr_bucket: bool) -> int | No
             ann = csq.get("annotation")
             if isinstance(ann, list):
                 for item in ann:
-                    if isinstance(item, dict) and item.get("confidence"):
-                        mapped = _CONFIDENCE_TO_WHO_GROUP.get(
-                            str(item["confidence"]).strip().lower()
-                        )
-                        if mapped is not None:
-                            confs.append(mapped)
+                    if isinstance(item, dict):
+                        _record(item.get("drug"), item.get("confidence"))
 
-    if confs:
-        return min(confs)
-    return 3 if is_dr_bucket else None
+    if explicit is not None:
+        who_group: int | None = explicit
+    elif confs:
+        who_group = min(confs)
+    else:
+        who_group = 3 if is_dr_bucket else None
+    return (
+        who_group,
+        dict(sorted(per_drug.items())) if per_drug else None,
+        sorted(extracted_drugs) if extracted_drugs else None,
+    )
 
 
 def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
     """Parse a TB-Profiler v4-v6 result JSON into a canonical SampleAuditInput."""
     try:
         raw_text = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES)
-        payload = json.loads(raw_text)
+        payload = json.loads(raw_text, parse_constant=_reject_json_constant)
     except (OSError, UnicodeDecodeError, ValueError, json.JSONDecodeError) as exc:
         raise InputParseError(f"Invalid TB-Profiler JSON in {path}: {exc}") from exc
     if not isinstance(payload, dict):
@@ -153,9 +187,10 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
     breadth: float | None = None
     if isinstance(target_qc, list) and target_qc:
         pcts = [
-            float(item["percent_depth_pass"])
+            val
             for item in target_qc
-            if isinstance(item, dict) and item.get("percent_depth_pass") is not None
+            if isinstance(item, dict)
+            and (val := _opt_float(item.get("percent_depth_pass"))) is not None
         ]
         if pcts:
             breadth = round(sum(pcts) / len(pcts), 2)
@@ -202,20 +237,10 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
                 if entry.get("sv") and "del" in raw_type.lower()
                 else _normalize_consequence(raw_type)
             )
-            vaf = _opt_float(entry.get("freq") if "freq" in entry else entry.get("vaf"))
-            if vaf is not None:
-                vaf = min(max(vaf, 0.0), 1.0)
-            var_drugs: list[str] | None = None
-            if is_dr and isinstance(entry.get("drugs"), list):
-                extracted_drugs = sorted(
-                    {
-                        str(item["drug"]).strip().lower()
-                        for item in entry["drugs"]
-                        if isinstance(item, dict) and item.get("drug")
-                    }
-                )
-                if extracted_drugs:
-                    var_drugs = extracted_drugs
+            vaf = _validate_vaf(entry.get("freq") if "freq" in entry else entry.get("vaf"))
+            who_group, drug_who_groups, var_drugs = _extract_drug_who_info(
+                entry, is_dr_bucket=is_dr
+            )
             variants.append(
                 RawVariantInput(
                     chrom=str(entry.get("chrom") or "NC_000962.3"),
@@ -232,7 +257,8 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
                     ad_alt=ad_alt,
                     strand_fwd_alt=fwd,
                     strand_rev_alt=rev,
-                    who_group=_extract_who_group_v6(entry, is_dr_bucket=is_dr),
+                    who_group=who_group,
+                    drug_who_groups=drug_who_groups,
                     drugs=var_drugs,
                     source_tool="tb-profiler",
                 )
@@ -244,67 +270,6 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
         sublineage=str(payload.get("sub_lineage") or payload.get("sublin") or ""),
     )
     return SampleAuditInput(sample_id=sample_id, qc=qc, variants=variants, metadata=metadata)
-
-
-def parse_vcf_file(path: Path) -> SampleAuditInput:
-    """Parse a minimal VCF file into a SampleAuditInput (preserving missing fields as None)."""
-    try:
-        lines = read_text_bounded(path, max_bytes=MAX_TEXT_BYTES).splitlines()
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
-        raise InputParseError(f"Unreadable VCF file {path}: {exc}") from exc
-
-    if not any(line.startswith("#CHROM") for line in lines):
-        raise InputParseError(f"Missing #CHROM header line in VCF: {path}")
-
-    variants: list[RawVariantInput] = []
-    for line in lines:
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split("\t")
-        if len(parts) < 8:
-            raise InputParseError(f"Malformed VCF record in {path}: {line}")
-        chrom, pos_s, _vid, ref, alt, qual_raw, _flt, info_raw = parts[:8]
-        info = parse_vcf_info(info_raw)
-        fmt = parse_vcf_format(parts[8], parts[9]) if len(parts) >= 10 else {}
-
-        gene = info.get("GENE") or info.get("gene") or ""
-        if not gene:
-            continue
-        metrics = extract_vcf_record_metrics(qual_raw, info, fmt, alt_idx=0)
-        dp = metrics["dp"]
-        ad_alt = metrics["ad_alt"]
-        vaf = metrics["vaf"]
-
-        variants.append(
-            RawVariantInput(
-                chrom=chrom,
-                pos=_opt_int(pos_s),
-                ref=ref,
-                alt=alt,
-                gene=gene,
-                locus_tag=info.get("LOCUS_TAG"),
-                input_notation=info.get("HGVS") or info.get("CHANGE"),
-                who_hgvs=info.get("WHO_HGVS"),
-                consequence=_normalize_consequence(info.get("CONSEQUENCE", "missense")),
-                vaf=vaf,
-                dp=dp,
-                ad_alt=ad_alt,
-                qual=metrics["qual"],
-                mean_bq=metrics["mean_bq"],
-                mean_mq=metrics["mean_mq"],
-                strand_fwd_alt=metrics["strand_fwd_alt"],
-                strand_rev_alt=metrics["strand_rev_alt"],
-                who_group=_opt_int(info.get("WHO_GROUP")),
-                source_tool="vcf",
-            )
-        )
-
-    return SampleAuditInput(
-        sample_id=path.stem,
-        qc=SampleQCInput(),
-        variants=variants,
-        metadata=SampleMetadata(accession_id=path.stem),
-    )
 
 
 def parse_snp_dists_matrix(path: Path) -> dict[str, int]:
@@ -334,9 +299,12 @@ def parse_snp_dists_matrix(path: Path) -> dict[str, int]:
             if col_id == row_id:
                 continue
             try:
-                other_dists.append(int(val_s))
+                dist = int(val_s)
             except ValueError as exc:
                 raise InputParseError(f"Non-integer SNP distance {val_s!r} in {path}") from exc
+            if dist < 0:
+                raise InputParseError(f"Negative SNP distance {dist} in {path}")
+            other_dists.append(dist)
         if other_dists:
             min_dists[row_id] = min(other_dists)
     return min_dists

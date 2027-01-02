@@ -5,10 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from tbscape.models import RawVariantInput, SampleAuditInput
+from tbscape.coverage_auditor import DEFAULT_MTBC_CHROMS
+from tbscape.models import RawVariantInput, SampleAuditInput, SampleMetadata, SampleQCInput
 from tbscape.rules_loader import RulesBundle
 from tbscape.security import (
     MAX_GZIP_DECOMPRESSED_BYTES,
+    InputParseError,
     is_finite_float,
     iter_lines_bounded,
     safe_child_path,
@@ -16,10 +18,35 @@ from tbscape.security import (
 )
 
 _OXIDATIVE_SUBS = {("G", "T"), ("C", "A")}
+_MISSING_TOKENS = {"", ".", "na", "n/a"}
+
+
+def normalize_consequence(raw_type: str) -> str:
+    """Map SnpEff/TB-Profiler consequence labels to canonical TBScape categories."""
+    lowered = raw_type.lower()
+    if "large_deletion" in lowered or "ablation" in lowered or "exon_loss" in lowered:
+        return "large_deletion"
+    if "frameshift" in lowered:
+        return "frameshift"
+    if "stop_gained" in lowered or "nonsense" in lowered:
+        return "stop_gained"
+    if "start_lost" in lowered or "initiator_codon" in lowered:
+        return "start_lost"
+    if "synonymous" in lowered:
+        return "synonymous"
+    if "upstream" in lowered or "promoter" in lowered:
+        return "promoter"
+    if "intergenic" in lowered or "downstream" in lowered:
+        return "intergenic"
+    if "non_coding" in lowered or "rrna" in lowered:
+        return "non_coding"
+    if "inframe" in lowered:
+        return "inframe_indel"
+    return "missense"
 
 
 def _safe_float(raw: str | None) -> float | None:
-    if raw is None or raw == "" or raw == ".":
+    if raw is None or raw.strip().lower() in _MISSING_TOKENS:
         return None
     try:
         val = float(raw)
@@ -29,7 +56,7 @@ def _safe_float(raw: str | None) -> float | None:
 
 
 def _safe_int(raw: str | None) -> int | None:
-    if raw is None or raw == "" or raw == ".":
+    if raw is None or raw.strip().lower() in _MISSING_TOKENS:
         return None
     try:
         return int(raw)
@@ -91,6 +118,8 @@ def extract_vcf_record_metrics(
     if ao is None:
         ao = _safe_int(_pick_alt_value(info.get("AO"), alt_idx))
     if ao is None:
+        ao = _safe_int(_pick_alt_value(info.get("AD_ALT"), alt_idx))
+    if ao is None:
         ao = _safe_int(_pick_alt_value(fmt.get("AD"), alt_idx, offset=1))
 
     qa = _safe_float(_pick_alt_value(fmt.get("QA"), alt_idx))
@@ -120,9 +149,18 @@ def extract_vcf_record_metrics(
     }
 
 
+def _allowed_mtbc_chroms(rules: RulesBundle | None) -> frozenset[str]:
+    if rules is None:
+        return DEFAULT_MTBC_CHROMS
+    aliases = rules.nomenclature_aliases.get("chromosome_aliases") or []
+    canonical = str(rules.nomenclature_aliases.get("canonical_chromosome", "NC_000962.3"))
+    return frozenset({canonical, *(str(a) for a in aliases)})
+
+
 def _build_vcf_index(
     vcf_path: Path,
     minor_upper_vaf: float,
+    allowed_chroms: frozenset[str] = DEFAULT_MTBC_CHROMS,
 ) -> tuple[dict[tuple[int, str, str], dict[str, Any]], set[int], int, int]:
     """Index companion VCF records by (pos, ref, alt) and compute 8-oxoG SNP counts."""
     exact_index: dict[tuple[int, str, str], dict[str, Any]] = {}
@@ -135,6 +173,8 @@ def _build_vcf_index(
             continue
         parts = raw_line.rstrip("\n").split("\t")
         if len(parts) < 8:
+            continue
+        if parts[0].strip() not in allowed_chroms:
             continue
         try:
             pos = int(parts[1])
@@ -169,20 +209,17 @@ def _build_vcf_index(
 def _enrich_variant(raw: RawVariantInput, metrics: dict[str, Any]) -> RawVariantInput:
     """Fill missing read-level fields on RawVariantInput from exact VCF metrics."""
     updates: dict[str, Any] = {}
-    if raw.qual is None and metrics["qual"] is not None:
-        updates["qual"] = metrics["qual"]
-    if raw.mean_mq is None and metrics["mean_mq"] is not None:
-        updates["mean_mq"] = metrics["mean_mq"]
-    if raw.mean_bq is None and metrics["mean_bq"] is not None:
-        updates["mean_bq"] = metrics["mean_bq"]
-    if raw.dp is None and metrics["dp"] is not None:
-        updates["dp"] = metrics["dp"]
-    if raw.ad_alt is None and metrics["ad_alt"] is not None:
-        updates["ad_alt"] = metrics["ad_alt"]
-    if raw.strand_fwd_alt is None and metrics["strand_fwd_alt"] is not None:
-        updates["strand_fwd_alt"] = metrics["strand_fwd_alt"]
-    if raw.strand_rev_alt is None and metrics["strand_rev_alt"] is not None:
-        updates["strand_rev_alt"] = metrics["strand_rev_alt"]
+    for field_name in (
+        "qual", "mean_mq", "mean_bq", "dp", "ad_alt", "strand_fwd_alt", "strand_rev_alt"
+    ):
+        if getattr(raw, field_name) is None and metrics[field_name] is not None:
+            updates[field_name] = metrics[field_name]
+    if raw.vaf is None and metrics["vaf"] is not None:
+        vaf_val = float(metrics["vaf"])
+        if 0.0 <= vaf_val <= 1.0:
+            updates["vaf"] = vaf_val
+        elif 1.0 < vaf_val <= 1.05:
+            updates["vaf"] = 1.0
     return raw.model_copy(update=updates) if updates else raw
 
 
@@ -202,7 +239,9 @@ def attach_vcf_quality_to_sample(
     min_gt_ca_frac = float(het_cfg.get("oxidative_damage_min_gt_ca_fraction", 0.70))
 
     exact_idx, pos_idx, minor_snps, minor_gt_ca = _build_vcf_index(
-        vcf_path, minor_upper_vaf=minor_upper
+        vcf_path,
+        minor_upper_vaf=minor_upper,
+        allowed_chroms=_allowed_mtbc_chroms(rules),
     )
 
     warnings = set(sample.sample_warnings)
@@ -225,6 +264,89 @@ def attach_vcf_quality_to_sample(
             "variants": enriched_variants,
             "sample_warnings": sorted(warnings),
         }
+    )
+
+
+def _vcf_sample_stem(path: Path) -> str:
+    name = path.name
+    raw_stem = name[:-7] if name.lower().endswith(".vcf.gz") else path.stem
+    try:
+        return validate_sample_id(raw_stem)
+    except ValueError as exc:
+        raise InputParseError(f"Invalid VCF sample identifier in {path}: {exc}") from exc
+
+
+def parse_vcf_file(path: Path) -> SampleAuditInput:
+    """Parse a VCF or VCF.gz file, splitting multi-allelic ALTs and preserving None."""
+    sample_id = _vcf_sample_stem(path)
+    variants: list[RawVariantInput] = []
+    saw_header = False
+    try:
+        for raw_line in iter_lines_bounded(path, max_bytes=MAX_GZIP_DECOMPRESSED_BYTES):
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("#CHROM"):
+                saw_header = True
+                continue
+            if line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 8:
+                raise InputParseError(f"Malformed VCF record in {path}: {line}")
+            chrom, pos_s, _vid, ref, alt_raw, qual_raw, _flt, info_raw = parts[:8]
+            info = parse_vcf_info(info_raw)
+            fmt = parse_vcf_format(parts[8], parts[9]) if len(parts) >= 10 else {}
+            gene = info.get("GENE") or info.get("gene") or ""
+            if not gene:
+                continue
+            pos = _safe_int(pos_s)
+            who_raw = info.get("WHO_GROUP")
+            who_grp = _safe_int(who_raw)
+            if (
+                who_raw is not None
+                and who_raw.strip().lower() not in _MISSING_TOKENS
+                and (who_grp is None or not (1 <= who_grp <= 5))
+            ):
+                raise InputParseError(f"Invalid WHO_GROUP in {path}: {who_raw!r}")
+            for alt_idx, single_alt in enumerate(alt_raw.split(",")):
+                if single_alt == "." or not single_alt:
+                    continue
+                metrics = extract_vcf_record_metrics(qual_raw, info, fmt, alt_idx=alt_idx)
+                vaf = metrics["vaf"]
+                if vaf is not None:
+                    vaf_f = float(vaf)
+                    if vaf_f < 0.0 or vaf_f > 1.05:
+                        raise InputParseError(f"Invalid VAF in {path}: {vaf!r}")
+                    vaf = min(vaf_f, 1.0)
+                variants.append(
+                    RawVariantInput(
+                        chrom=chrom, pos=pos, ref=ref, alt=single_alt, gene=gene,
+                        locus_tag=info.get("LOCUS_TAG"),
+                        input_notation=info.get("HGVS") or info.get("CHANGE"),
+                        who_hgvs=info.get("WHO_HGVS"),
+                        consequence=normalize_consequence(info.get("CONSEQUENCE", "missense")),
+                        vaf=vaf, dp=metrics["dp"], ad_alt=metrics["ad_alt"],
+                        qual=metrics["qual"], mean_bq=metrics["mean_bq"],
+                        mean_mq=metrics["mean_mq"],
+                        strand_fwd_alt=metrics["strand_fwd_alt"],
+                        strand_rev_alt=metrics["strand_rev_alt"],
+                        who_group=who_grp, source_tool="vcf",
+                    )
+                )
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        if isinstance(exc, InputParseError):
+            raise
+        raise InputParseError(f"Unreadable VCF file {path}: {exc}") from exc
+
+    if not saw_header:
+        raise InputParseError(f"Missing #CHROM header line in VCF: {path}")
+
+    return SampleAuditInput(
+        sample_id=sample_id,
+        qc=SampleQCInput(),
+        variants=variants,
+        metadata=SampleMetadata(accession_id=sample_id),
     )
 
 

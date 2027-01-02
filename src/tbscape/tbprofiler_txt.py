@@ -5,8 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from tbscape.models import RawVariantInput, SampleAuditInput, SampleMetadata, SampleQCInput
-from tbscape.parsers import InputParseError, _normalize_consequence, _opt_float, _opt_int
+from tbscape.parsers import (
+    _DRUG_ALIASES,
+    InputParseError,
+    _opt_float,
+    _opt_int,
+    _validate_vaf,
+)
 from tbscape.security import MAX_TEXT_BYTES, read_text_bounded, validate_sample_id
+from tbscape.vcf_enricher import normalize_consequence as _normalize_consequence
 
 _CONFIDENCE_TO_WHO_GROUP: dict[str, int] = {
     "assoc w r": 1,
@@ -47,16 +54,29 @@ def _parse_variant_row(line: str, is_dr_bucket: bool) -> RawVariantInput | None:
     var_type = cols[3].strip()
     change = cols[4].strip() or None
     dp = _opt_int(cols[5].strip())
-    vaf = _opt_float(cols[6].strip())
-    if vaf is not None:
-        vaf = min(max(vaf, 0.0), 1.0)
+    vaf = _validate_vaf(cols[6].strip())
     raw_drugs = cols[7].strip() if len(cols) >= 8 else ""
-    var_drugs: list[str] | None = None
-    if is_dr_bucket and raw_drugs:
-        parsed_drugs = sorted({tok.strip().lower() for tok in raw_drugs.split(",") if tok.strip()})
-        if parsed_drugs:
-            var_drugs = parsed_drugs
+    parsed_drugs_ordered: list[str] = []
+    if raw_drugs:
+        for tok in raw_drugs.split(","):
+            cleaned = tok.strip().lower()
+            if cleaned:
+                parsed_drugs_ordered.append(_DRUG_ALIASES.get(cleaned, cleaned))
+    var_drugs: list[str] | None = (
+        sorted(set(parsed_drugs_ordered)) if parsed_drugs_ordered else None
+    )
     confidence = cols[8].strip() if len(cols) >= 9 else ""
+    conf_tokens = [tok.strip().lower() for tok in confidence.split(",") if tok.strip()]
+    drug_who_groups: dict[str, int] | None = None
+    if parsed_drugs_ordered and len(conf_tokens) == len(parsed_drugs_ordered):
+        mapped_map: dict[str, int] = {}
+        for drug_name, conf_tok in zip(parsed_drugs_ordered, conf_tokens, strict=True):
+            grp = _CONFIDENCE_TO_WHO_GROUP.get(conf_tok)
+            if grp is not None:
+                prev = mapped_map.get(drug_name)
+                mapped_map[drug_name] = grp if prev is None else min(prev, grp)
+        if mapped_map:
+            drug_who_groups = dict(sorted(mapped_map.items()))
     who_group = _map_confidence_to_who_group(confidence)
     if who_group is None and is_dr_bucket:
         who_group = 3
@@ -76,6 +96,7 @@ def _parse_variant_row(line: str, is_dr_bucket: bool) -> RawVariantInput | None:
         ad_alt=None,
         mean_bq=None,
         who_group=who_group,
+        drug_who_groups=drug_who_groups,
         drugs=var_drugs,
         source_tool="tb-profiler",
     )

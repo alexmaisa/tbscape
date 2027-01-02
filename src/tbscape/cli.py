@@ -235,12 +235,15 @@ def batch(
 
     fmt_lower = input_format.lower()
     if fmt_lower == "vcf":
-        pattern = "*.vcf"
-    elif fmt_lower == "tbprofiler-txt":
-        pattern = "*.txt"
+        files = sorted(
+            path
+            for path in list(input_dir.glob("*.vcf")) + list(input_dir.glob("*.vcf.gz"))
+            if path.is_file()
+        )
+        pattern = "*.vcf / *.vcf.gz"
     else:
-        pattern = "*.json"
-    files = sorted(path for path in input_dir.glob(pattern) if path.is_file())
+        pattern = "*.txt" if fmt_lower == "tbprofiler-txt" else "*.json"
+        files = sorted(path for path in input_dir.glob(pattern) if path.is_file())
     if not files:
         typer.echo(f"No {pattern} files found in {input_dir}", err=True)
         raise typer.Exit(code=2)
@@ -249,8 +252,15 @@ def batch(
     try:
         min_dists = parse_snp_dists_matrix(snp_dists) if snp_dists is not None else {}
         audits = []
+        seen_ids: set[str] = set()
+        dup_ids: set[str] = set()
         for path in files:
             sample = _load_input_by_format(path, input_format)
+            eff_id = sample.metadata.accession_id or sample.sample_id
+            if eff_id in seen_ids:
+                dup_ids.add(eff_id)
+            else:
+                seen_ids.add(eff_id)
             if vcf_dir is not None:
                 comp_vcf = find_companion_vcf(sample.sample_id, vcf_dir)
                 if comp_vcf is not None:
@@ -275,5 +285,10 @@ def batch(
         typer.echo(f"Failed to parse batch input: {exc}", err=True)
         raise typer.Exit(code=4) from exc
 
+    if dup_ids:
+        typer.echo(
+            f"Warning: duplicate sample/accession IDs detected: {', '.join(sorted(dup_ids))}",
+            err=True,
+        )
     export_master_csv(audits, output_csv, rules=bundle)
     typer.echo(f"Exported {len(audits)} samples to {output_csv}")
