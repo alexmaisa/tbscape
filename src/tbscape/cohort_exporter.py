@@ -61,28 +61,52 @@ def _is_signal_variant(
     """Return True when variant is non-noise and not a cataloged neutral lineage marker."""
     if var.get("heteroresistance_tier") == "FILTERED_NOISE":
         return False
-    if var.get("who_group") in (4, 5):
-        return False
-    if var.get("base_call") in _BENIGN_CALLS:
+    drug_calls = var.get("drug_base_calls") or {}
+    has_drug_r = any(c in ("RESISTANT", "RESISTANT_INTERIM") for c in drug_calls.values())
+    if not has_drug_r and (var.get("who_group") in (4, 5) or var.get("base_call") in _BENIGN_CALLS):
         return False
     gene = str(var.get("gene") or "")
     hgvs = str(var.get("who_hgvs") or "")
     return not (hgvs and hgvs in lineage_markers.get(gene, set()))
 
 
-def _highest_bpalm_who_group(variants: list[dict[str, Any]], bpalm_genes: set[str]) -> str:
+def _highest_bpalm_who_group(
+    audit: dict[str, Any],
+    bpalm_genes: set[str],
+    tier1_lof_genes: set[str],
+) -> str:
     labels = {
         1: "Group_1_Assoc_w_R",
         2: "Group_2_Interim",
         3: "Group_3_Uncertain",
     }
-    groups = [
-        int(v["who_group"])
-        for v in variants
-        if v.get("gene") in bpalm_genes
-        and v.get("heteroresistance_tier") != "FILTERED_NOISE"
-        and v.get("who_group") in (1, 2, 3)
-    ]
+    variants: list[dict[str, Any]] = audit.get("variants") or []
+    rv_overridden = audit.get("bdq_epistasis_status") == "EPISTATICALLY_SUSCEPTIBLE"
+    groups: list[int] = []
+    for v in variants:
+        gene = str(v.get("gene") or "")
+        if gene not in bpalm_genes or v.get("heteroresistance_tier") == "FILTERED_NOISE":
+            continue
+        if rv_overridden and gene == "Rv0678":
+            continue
+        wg = v.get("who_group")
+        if wg in (1, 2, 3):
+            groups.append(int(wg))
+        if (
+            gene in tier1_lof_genes
+            and v.get("base_call") == "RESISTANT_INTERIM"
+            and wg in (None, 3)
+        ):
+            groups.append(2)
+    for gene, del_info in (audit.get("deletions") or {}).items():
+        if gene in bpalm_genes and gene in tier1_lof_genes:
+            if rv_overridden and gene == "Rv0678":
+                continue
+            if del_info.get("classification") in (
+                "COMPLETE_GENE_DELETION",
+                "PARTIAL_LARGE_DELETION",
+            ):
+                groups.append(2)
     if not groups:
         return "WT"
     return labels[min(groups)]
@@ -100,8 +124,10 @@ def _large_del_lof_flag(audit: dict[str, Any], tier1_lof_genes: set[str]) -> str
         if v.get("gene") in tier1_lof_genes
         and v.get("heteroresistance_tier") != "FILTERED_NOISE"
     }
+    if tier1_consequences & {"large_deletion", "feature_ablation"}:
+        has_del = True
     has_fs = "frameshift" in tier1_consequences
-    has_ns = "stop_gained" in tier1_consequences
+    has_ns = bool(tier1_consequences & {"stop_gained", "start_lost"})
     present = sum((has_del, has_fs, has_ns))
     if present == 0:
         return "none"
@@ -195,7 +221,7 @@ def audit_to_master_row(
         "rpoB_variant": _fmt_var_list(rpob_vars),
         "katG_inhA_variant": _fmt_var_list(inh_vars),
         "fq_variant": _fmt_var_list(fq_vars),
-        "bpalm_who_group": _highest_bpalm_who_group(variants, bpalm_set),
+        "bpalm_who_group": _highest_bpalm_who_group(audit, bpalm_set, tier1_lof_genes),
         "bpalm_gene_variant": _fmt_var_list(bpalm_vars),
         "bdq_epistasis_status": audit["bdq_epistasis_status"],
         "large_del_lof_flag": _large_del_lof_flag(audit, tier1_lof_genes),
