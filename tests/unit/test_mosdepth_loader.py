@@ -34,11 +34,17 @@ def test_parse_and_attach_mosdepth_outputs(tmp_path: Path) -> None:
         sample_id="SRR_MD",
         qc=SampleQCInput(median_depth=50.0, breadth_10x_pct=99.0),
     )
-    enriched = attach_mosdepth_to_sample(sample, tmp_path)
+    with pytest.raises(InputParseError):
+        attach_mosdepth_to_sample(sample, tmp_path)
+
+    enriched = attach_mosdepth_to_sample(sample, tmp_path, allow_degraded_region_bed=True)
+    assert enriched.degraded_region_bed is True
+    assert enriched.execution_flags.get("allow_degraded_region_bed") is True
     assert enriched.qc.mean_depth == 50.0
     assert len(enriched.coverage_profiles) == 2
 
     audit = audit_sample_model(enriched)
+    assert audit["deletion_audit_status"] == "DEGRADED_REGION_BED_PARTIAL_NOT_EVALUATED"
     assert audit["deletions"]["katG"]["classification"] == "COMPLETE_GENE_DELETION"
     assert audit["deletions"]["rpoB"]["classification"] == "NONE"
 
@@ -47,7 +53,9 @@ def test_parse_and_attach_mosdepth_outputs(tmp_path: Path) -> None:
         sample_id="SRR_MD",
         qc=SampleQCInput(median_depth=5.0, breadth_10x_pct=40.0),
     )
-    fail_enriched = attach_mosdepth_to_sample(fail_sample, tmp_path)
+    fail_enriched = attach_mosdepth_to_sample(
+        fail_sample, tmp_path, allow_degraded_region_bed=True
+    )
     fail_audit = audit_sample_model(fail_enriched)
     assert fail_audit["qc_status"] == "FAIL_QC"
     assert fail_audit["deletions"]["katG"]["classification"] == "NONE"

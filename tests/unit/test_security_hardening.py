@@ -14,6 +14,7 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
+from tbscape._vcf_metrics import safe_nonneg_float as _safe_float
 from tbscape.cli import app
 from tbscape.cohort_exporter import export_master_csv, render_master_csv
 from tbscape.engine import audit_sample_model, dumps_deterministic
@@ -34,7 +35,7 @@ from tbscape.security import (
     sanitize_filename_stem,
     validate_sample_id,
 )
-from tbscape.vcf_enricher import _safe_float, find_companion_vcf
+from tbscape.vcf_enricher import find_companion_vcf
 
 runner = CliRunner()
 REPO_ROOT = Path(__file__).resolve().parents[2]

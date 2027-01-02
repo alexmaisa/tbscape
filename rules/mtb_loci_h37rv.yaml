@@ -136,7 +136,8 @@ loci:
     feature: CDS
     role: essential_target
     drugs:
-    - fluoroquinolones
+    - levofloxacin
+    - moxifloxacin
   gyrB:
     gene: gyrB
     locus_tag: Rv0005
@@ -148,7 +149,8 @@ loci:
     feature: CDS
     role: essential_target
     drugs:
-    - fluoroquinolones
+    - levofloxacin
+    - moxifloxacin
   rrs:
     gene: rrs
     locus_tag: Rvnr01

@@ -234,12 +234,14 @@
         },
         {
           "assay": "xpert_mtb_rif_ultra",
-          "category": "FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT",
+          "category": "CONCORDANT_SUSCEPTIBLE",
           "drug": "rifampicin"
         }
       ],
       "primary_call": "SUSCEPTIBLE_BENIGN",
-      "warnings": [],
+      "warnings": [
+        "ULTRA_TM_SILENT_VARIANT_EXCLUDED"
+      ],
       "xpert_escape_flag": 0
     },
     "input": {
@@ -317,6 +319,7 @@
           "input_notation": "p.Ser450Leu",
           "locus_tag": "Rv0667",
           "mean_bq": 30.0,
+          "mean_mq": 60.0,
           "pos": 761155,
           "ref": "C",
           "source_tool": "vcf",

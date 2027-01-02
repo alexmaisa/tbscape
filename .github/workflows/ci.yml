@@ -46,6 +46,9 @@ jobs:
       - name: Run pytest with coverage gate
         run: uv run pytest -v --cov=tbscape --cov-report=term-missing --cov-fail-under=85
 
+      - name: Run Streamlit UI security tests
+        run: uv run --extra ui pytest tests/unit/test_security_hardening.py tests/unit/test_v1_1_0_io_and_security.py -k streamlit
+
       - name: Lint with ruff
         run: uv run ruff check src tests scripts app
 
@@ -66,7 +69,7 @@ jobs:
                       names = t.getnames()
               else:
                   continue
-              assert not any('who_catalogue_v2.tsv.gz' in n for n in names), f'WHO catalogue leaked into {p}'
+              assert not any('who_catalogue' in n and n.endswith('.tsv.gz') for n in names), f'WHO catalogue leaked into {p}'
           "
           WHEEL_VENV="$(mktemp -d)"
           trap 'rm -rf "${WHEEL_VENV}"' EXIT

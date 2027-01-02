@@ -11,7 +11,14 @@ HeteroresistanceTier = Literal[
     "FIXED_VARIANT",
     "MAJOR_HETERORESISTANCE",
     "MINOR_HETERORESISTANCE_WARNING",
+    "UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED",
     "FILTERED_NOISE",
+]
+DeletionAuditStatus = Literal[
+    "FULL_PER_BASE",
+    "DEGRADED_REGION_BED_PARTIAL_NOT_EVALUATED",
+    "DISABLED_FAIL_QC",
+    "NOT_EVALUATED_MISSING_COVERAGE_INPUT",
 ]
 DeletionClassification = Literal[
     "COMPLETE_GENE_DELETION",
@@ -29,6 +36,9 @@ DeletionConfidence = Literal[
 DiscordanceCategory = Literal[
     "ASSAY_BLIND_SPOT_BPALM",
     "ESCAPE_LARGE_DELETION",
+    "ESCAPE_LARGE_DELETION_WILDTYPE_FN",
+    "PROBE_DROPOUT_INDETERMINATE_DELETION",
+    "LARGE_DELETION_PROBE_OVERLAP_UNKNOWN",
     "ESCAPE_OFF_TARGET_VARIANT",
     "ESCAPE_LOW_VAF_HETERORESISTANCE",
     "FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT",
@@ -84,9 +94,11 @@ class RawVariantInput(BaseModel):
     strand_fwd_alt: int | None = Field(default=None, ge=0)
     strand_rev_alt: int | None = Field(default=None, ge=0)
     who_group: int | None = Field(default=None, ge=1, le=5)
+    drug_who_groups: dict[str, int] | None = None
     drugs: list[str] | None = None
     source_tool: str = "unknown"
     is_complete_deletion: bool = False
+    vcf_filter_failed: bool = False
 
 
 class CoverageProfileInput(BaseModel):
@@ -101,6 +113,8 @@ class CoverageProfileInput(BaseModel):
     cds_bases_below_0_15_ratio_pct: float | None = Field(default=None, ge=0.0, le=100.0)
     cds_bases_subclonal_ratio_pct: float | None = Field(default=None, ge=0.0, le=100.0)
     longest_low_depth_block_bp: int | None = Field(default=None, ge=0)
+    longest_low_depth_start_1based: int | None = Field(default=None, ge=1)
+    longest_low_depth_end_1based: int | None = Field(default=None, ge=1)
     longest_subclonal_block_bp: int | None = Field(default=None, ge=0)
     flank_upstream_ratio: float | None = Field(default=None, ge=0.0)
     flank_downstream_ratio: float | None = Field(default=None, ge=0.0)
@@ -113,7 +127,7 @@ class CoverageProfileInput(BaseModel):
 class SampleMetadata(BaseModel):
     """Optional epidemiological metadata carried through to cohort CSV exports."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
 
     accession_id: str | None = None
     bioproject_id: str | None = None
@@ -147,14 +161,21 @@ class NormalizedVariant(BaseModel):
     strand_fwd_alt: int | None
     strand_rev_alt: int | None
     who_group: int | None
+    drug_who_groups: dict[str, int] | None = None
     source_tool: str
     drugs: list[str] = Field(default_factory=list)
     xpert_xdr_target: str | None = None
     heteroresistance_tier: HeteroresistanceTier | None = None
     base_call: str | None = None
+    drug_base_calls: dict[str, str] = Field(default_factory=dict)
     borderline_rif_mutation: bool = False
     is_complete_deletion: bool = False
+    vcf_filter_failed: bool = False
     warnings: list[str] = Field(default_factory=list)
+
+    def call_for_drug(self, drug: str) -> str | None:
+        """Return drug-specific WHO call when available, otherwise global base_call."""
+        return self.drug_base_calls.get(drug, self.base_call)
 
 
 class DeletionCall(BaseModel):
@@ -184,6 +205,8 @@ class EpistasisOutcome(BaseModel):
     audit_note: str
     raw_rv0678_preserved: bool
     overridden_drugs: list[str] = Field(default_factory=list)
+    ambiguous_drugs: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class SampleAuditInput(BaseModel):
@@ -198,3 +221,5 @@ class SampleAuditInput(BaseModel):
     coverage_profiles: list[CoverageProfileInput] = Field(default_factory=list)
     metadata: SampleMetadata = Field(default_factory=SampleMetadata)
     sample_warnings: list[str] = Field(default_factory=list)
+    degraded_region_bed: bool = False
+    execution_flags: dict[str, bool] = Field(default_factory=dict)

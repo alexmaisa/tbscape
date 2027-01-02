@@ -235,6 +235,10 @@ def test_multi_mutation_and_cumulative_same_probe_vaf_are_detected() -> None:
                     "vaf": 0.12,
                     "dp": 100,
                     "ad_alt": 12,
+                    "mean_bq": 30.0,
+                    "mean_mq": 60.0,
+                    "strand_fwd_alt": 6,
+                    "strand_rev_alt": 6,
                     "who_group": 1,
                 },
                 {
@@ -245,6 +249,10 @@ def test_multi_mutation_and_cumulative_same_probe_vaf_are_detected() -> None:
                     "vaf": 0.12,
                     "dp": 100,
                     "ad_alt": 12,
+                    "mean_bq": 30.0,
+                    "mean_mq": 60.0,
+                    "strand_fwd_alt": 6,
+                    "strand_rev_alt": 6,
                     "who_group": 1,
                 },
             ],
@@ -297,7 +305,10 @@ def test_minor_heteroresistance_enforces_gates_without_bq_and_low_depth_qc() -> 
         ),
         rules,
     )
-    assert grade_variant(low_dp, rules).heteroresistance_tier == "FILTERED_NOISE"
+    # Missing mean_bq/mean_mq on minor candidate -> UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED
+    assert grade_variant(low_dp, rules).heteroresistance_tier == (
+        "UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED"
+    )
 
     uni_strand = normalize_variant(
         RawVariantInput(
@@ -310,7 +321,8 @@ def test_minor_heteroresistance_enforces_gates_without_bq_and_low_depth_qc() -> 
             ad_alt=10,
             strand_fwd_alt=10,
             strand_rev_alt=0,
-            mean_bq=None,
+            mean_bq=30.0,
+            mean_mq=60.0,
             who_group=1,
         ),
         rules,
@@ -333,7 +345,9 @@ def test_minor_heteroresistance_enforces_gates_without_bq_and_low_depth_qc() -> 
         ),
         rules,
     )
-    assert grade_variant(low_ad, rules).heteroresistance_tier == "FILTERED_NOISE"
+    assert grade_variant(low_ad, rules).heteroresistance_tier == (
+        "UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED"
+    )
 
     valid_no_bq = normalize_variant(
         RawVariantInput(
@@ -351,11 +365,15 @@ def test_minor_heteroresistance_enforces_gates_without_bq_and_low_depth_qc() -> 
         ),
         rules,
     )
-    graded_ok = grade_variant(valid_no_bq, rules, qc_status="PASS")
-    assert graded_ok.heteroresistance_tier == "MINOR_HETERORESISTANCE_WARNING"
-    assert "QUALITY_UNVERIFIED_EXTERNAL_CALL" in graded_ok.warnings
+    graded_unver = grade_variant(valid_no_bq, rules, qc_status="PASS")
+    assert graded_unver.heteroresistance_tier == "UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED"
+    assert "MINOR_HETERORESISTANCE_NOT_CALLED_MISSING_VCF_METRICS" in graded_unver.warnings
 
-    suppressed = grade_variant(valid_no_bq, rules, qc_status="LOW_DEPTH_CAUTION")
+    valid_full = valid_no_bq.model_copy(update={"mean_bq": 30.0, "mean_mq": 60.0})
+    graded_ok = grade_variant(valid_full, rules, qc_status="PASS")
+    assert graded_ok.heteroresistance_tier == "MINOR_HETERORESISTANCE_WARNING"
+
+    suppressed = grade_variant(valid_full, rules, qc_status="LOW_DEPTH_CAUTION")
     assert suppressed.heteroresistance_tier == "FILTERED_NOISE"
     assert "MINOR_HETERORESISTANCE_SUPPRESSED_LOW_DEPTH" in suppressed.warnings
 

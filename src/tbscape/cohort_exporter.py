@@ -7,6 +7,9 @@ import io
 from pathlib import Path
 from typing import Any
 
+from tbscape._clinical import is_active_deletion
+from tbscape.epistasis_engine import NON_CALLABLE_TIERS, RESISTANCE_CALLS
+from tbscape.models import DeletionCall
 from tbscape.rules_loader import RulesBundle
 from tbscape.security import sanitize_csv_cell
 
@@ -20,10 +23,13 @@ MASTER_CSV_COLUMNS: list[str] = [
     "sequencing_platform",
     "qc_depth_mean",
     "qc_depth_median",
+    "qc_status",
     "qc_pass_flag",
+    "deletion_audit_status",
     "lineage",
     "sublineage",
     "dr_profile",
+    "dr_profile_ambiguity_flags",
     "rpoB_variant",
     "katG_inhA_variant",
     "fq_variant",
@@ -32,6 +38,7 @@ MASTER_CSV_COLUMNS: list[str] = [
     "bdq_epistasis_status",
     "large_del_lof_flag",
     "xpert_escape_flag",
+    "xpert_probe_dropout_flag",
     "bpalm_group3_monitored_flag",
     "bpalm_xdr_blind_spot_flag",
     "discordance_summary",
@@ -54,35 +61,72 @@ def _fmt_var_list(items: list[str]) -> str:
     return ";".join(sorted(set(items))) if items else "WT"
 
 
+def _is_active_del_dict(del_info: dict[str, Any]) -> bool:
+    classification = del_info.get("classification")
+    confidence = del_info.get("confidence", "NOT_APPLICABLE")
+    if classification == "COMPLETE_GENE_DELETION":
+        return True
+    if classification == "PARTIAL_LARGE_DELETION":
+        return is_active_deletion(
+            DeletionCall(
+                gene=str(del_info.get("gene") or ""),
+                classification="PARTIAL_LARGE_DELETION",
+                confidence=confidence,
+            )
+        )
+    return False
+
+
 def _is_signal_variant(
     var: dict[str, Any],
     lineage_markers: dict[str, set[str]],
 ) -> bool:
     """Return True when variant is non-noise and not a cataloged neutral lineage marker."""
-    if var.get("heteroresistance_tier") == "FILTERED_NOISE":
+    if var.get("heteroresistance_tier") in NON_CALLABLE_TIERS:
         return False
-    if var.get("who_group") in (4, 5):
-        return False
-    if var.get("base_call") in _BENIGN_CALLS:
+    drug_calls = var.get("drug_base_calls") or {}
+    has_drug_r = any(c in RESISTANCE_CALLS for c in drug_calls.values())
+    if not has_drug_r and (var.get("who_group") in (4, 5) or var.get("base_call") in _BENIGN_CALLS):
         return False
     gene = str(var.get("gene") or "")
     hgvs = str(var.get("who_hgvs") or "")
     return not (hgvs and hgvs in lineage_markers.get(gene, set()))
 
 
-def _highest_bpalm_who_group(variants: list[dict[str, Any]], bpalm_genes: set[str]) -> str:
+def _highest_bpalm_who_group(
+    audit: dict[str, Any],
+    bpalm_genes: set[str],
+    tier1_lof_genes: set[str],
+) -> str:
     labels = {
         1: "Group_1_Assoc_w_R",
         2: "Group_2_Interim",
         3: "Group_3_Uncertain",
     }
-    groups = [
-        int(v["who_group"])
-        for v in variants
-        if v.get("gene") in bpalm_genes
-        and v.get("heteroresistance_tier") != "FILTERED_NOISE"
-        and v.get("who_group") in (1, 2, 3)
-    ]
+    variants: list[dict[str, Any]] = audit.get("variants") or []
+    rv_overridden = audit.get("bdq_epistasis_status") == "EPISTATICALLY_SUSCEPTIBLE"
+    groups: list[int] = []
+    for v in variants:
+        gene = str(v.get("gene") or "")
+        if gene not in bpalm_genes or v.get("heteroresistance_tier") in NON_CALLABLE_TIERS:
+            continue
+        if rv_overridden and gene == "Rv0678":
+            continue
+        wg = v.get("who_group")
+        if wg in (1, 2, 3):
+            groups.append(int(wg))
+        if (
+            gene in tier1_lof_genes
+            and v.get("base_call") in RESISTANCE_CALLS
+            and wg in (None, 3)
+        ):
+            groups.append(2)
+    for gene, del_info in (audit.get("deletions") or {}).items():
+        if gene in bpalm_genes and gene in tier1_lof_genes:
+            if rv_overridden and gene == "Rv0678":
+                continue
+            if _is_active_del_dict(del_info):
+                groups.append(2)
     if not groups:
         return "WT"
     return labels[min(groups)]
@@ -90,18 +134,19 @@ def _highest_bpalm_who_group(variants: list[dict[str, Any]], bpalm_genes: set[st
 
 def _large_del_lof_flag(audit: dict[str, Any], tier1_lof_genes: set[str]) -> str:
     has_del = any(
-        gene in tier1_lof_genes
-        and d.get("classification") in ("COMPLETE_GENE_DELETION", "PARTIAL_LARGE_DELETION")
+        gene in tier1_lof_genes and _is_active_del_dict(d)
         for gene, d in audit.get("deletions", {}).items()
     )
     tier1_consequences = {
         str(v.get("consequence"))
         for v in audit.get("variants", [])
         if v.get("gene") in tier1_lof_genes
-        and v.get("heteroresistance_tier") != "FILTERED_NOISE"
+        and v.get("heteroresistance_tier") not in NON_CALLABLE_TIERS
     }
+    if tier1_consequences & {"large_deletion", "feature_ablation"}:
+        has_del = True
     has_fs = "frameshift" in tier1_consequences
-    has_ns = "stop_gained" in tier1_consequences
+    has_ns = bool(tier1_consequences & {"stop_gained", "start_lost"})
     present = sum((has_del, has_fs, has_ns))
     if present == 0:
         return "none"
@@ -178,6 +223,7 @@ def audit_to_master_row(
     depth_mean = qc.get("mean_depth")
     depth_median = qc.get("median_depth")
 
+    ambiguity_flags = audit.get("dr_profile_ambiguity_flags") or []
     return {
         "accession_id": meta.get("accession_id") or audit["sample_id"],
         "bioproject_id": meta.get("bioproject_id") or "",
@@ -188,18 +234,24 @@ def audit_to_master_row(
         "sequencing_platform": meta.get("sequencing_platform") or "",
         "qc_depth_mean": depth_mean if depth_mean is not None else "",
         "qc_depth_median": depth_median if depth_median is not None else "",
+        "qc_status": audit.get("qc_status", ""),
         "qc_pass_flag": audit["qc_pass_flag"],
+        "deletion_audit_status": audit.get("deletion_audit_status", ""),
         "lineage": meta.get("lineage") or "",
         "sublineage": meta.get("sublineage") or "",
         "dr_profile": audit["dr_profile"],
+        "dr_profile_ambiguity_flags": (
+            ";".join(sorted(str(f) for f in ambiguity_flags)) if ambiguity_flags else "none"
+        ),
         "rpoB_variant": _fmt_var_list(rpob_vars),
         "katG_inhA_variant": _fmt_var_list(inh_vars),
         "fq_variant": _fmt_var_list(fq_vars),
-        "bpalm_who_group": _highest_bpalm_who_group(variants, bpalm_set),
+        "bpalm_who_group": _highest_bpalm_who_group(audit, bpalm_set, tier1_lof_genes),
         "bpalm_gene_variant": _fmt_var_list(bpalm_vars),
         "bdq_epistasis_status": audit["bdq_epistasis_status"],
         "large_del_lof_flag": _large_del_lof_flag(audit, tier1_lof_genes),
         "xpert_escape_flag": audit["xpert_escape_flag"],
+        "xpert_probe_dropout_flag": audit.get("xpert_probe_dropout_flag", 0),
         "bpalm_group3_monitored_flag": audit.get("bpalm_group3_monitored_flag", 0),
         "bpalm_xdr_blind_spot_flag": audit["bpalm_xdr_blind_spot_flag"],
         "discordance_summary": _discordance_summary(audit["diagnostics"]),

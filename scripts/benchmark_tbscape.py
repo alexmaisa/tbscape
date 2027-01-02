@@ -140,7 +140,7 @@ def main() -> int:
         ),
         "results": results,
     }
-    rendered_json = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    rendered_json = json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
 
     if args.output_json is not None:
         args.output_json.parent.mkdir(parents=True, exist_ok=True)

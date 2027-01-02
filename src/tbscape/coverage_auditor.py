@@ -4,6 +4,15 @@ from __future__ import annotations
 
 import math
 
+from tbscape._depth_stats import (
+    DEFAULT_GENOME_LENGTH_BP,
+    DEFAULT_MTBC_CHROMS,
+    compute_masked_depth_stats,
+    compute_masked_median_depth,
+    mask_overlap_fraction,
+    record_non_overlapping_interval,
+    subtract_masks,
+)
 from tbscape.models import (
     CoverageProfileInput,
     DeletionCall,
@@ -12,6 +21,19 @@ from tbscape.models import (
     SampleQCInput,
 )
 from tbscape.rules_loader import RulesBundle
+
+__all__ = [
+    "DEFAULT_GENOME_LENGTH_BP",
+    "DEFAULT_MTBC_CHROMS",
+    "audit_deletion_profile",
+    "compute_masked_depth_stats",
+    "compute_masked_median_depth",
+    "evaluate_sample_qc",
+    "mask_overlap_fraction",
+    "record_non_overlapping_interval",
+    "subtract_masks",
+    "summarize_per_base_depths",
+]
 
 
 def evaluate_sample_qc(
@@ -47,6 +69,46 @@ def evaluate_sample_qc(
     return "FAIL_QC", 0, kraken_status
 
 
+def _longest_trimmed_block(
+    predicate_values: list[bool], win_size: int, step: int
+) -> tuple[int, int | None, int | None]:
+    """Return (length, start_idx, end_idx_inclusive) trimmed to actual hit bases (B-03)."""
+    n_bases = len(predicate_values)
+    best_len = 0
+    best_s: int | None = None
+    best_e: int | None = None
+    run_start: int | None = None
+    run_end = 0
+    last_start = max(0, n_bases - win_size)
+    starts = list(range(0, last_start + 1, step))
+    if not starts or starts[-1] != last_start:
+        starts.append(last_start)
+
+    def _flush(rs: int, re: int) -> None:
+        nonlocal best_len, best_s, best_e
+        hits = [i for i in range(rs, re) if predicate_values[i]]
+        if not hits:
+            return
+        act_s, act_e = hits[0], hits[-1]
+        act_len = act_e - act_s + 1
+        if act_len > best_len:
+            best_len, best_s, best_e = act_len, act_s, act_e
+
+    for idx in starts:
+        end = min(n_bases, idx + win_size)
+        window = predicate_values[idx:end]
+        if window and (sum(window) / len(window)) >= 0.8:
+            if run_start is None:
+                run_start = idx
+            run_end = end
+        elif run_start is not None:
+            _flush(run_start, run_end)
+            run_start = None
+    if run_start is not None:
+        _flush(run_start, run_end)
+    return best_len, best_s, best_e
+
+
 def summarize_per_base_depths(
     gene: str,
     depths: list[float],
@@ -55,8 +117,10 @@ def summarize_per_base_depths(
     flank_upstream_ratio: float | None = None,
     flank_downstream_ratio: float | None = None,
     sv_corroborated: bool = False,
+    cds_start_1based: int | None = None,
+    cds_end_1based: int | None = None,
 ) -> CoverageProfileInput:
-    """Compute sliding-window coverage summary from per-base depths for a CDS."""
+    """Compute trimmed sliding-window coverage summary from per-base depths for a CDS."""
     cfg = rules.thresholds["deletion_audit"]
     win_size = int(cfg["window_size_bp"])
     step = int(cfg["window_step_bp"])
@@ -66,6 +130,8 @@ def summarize_per_base_depths(
     if not depths or genome_median_depth <= 0:
         return CoverageProfileInput(
             gene=gene,
+            cds_start_1based=cds_start_1based,
+            cds_end_1based=cds_end_1based,
             locus_mean_depth=None,
             cds_bases_below_0_15_ratio_pct=None,
             longest_low_depth_block_bp=None,
@@ -76,35 +142,32 @@ def summarize_per_base_depths(
         )
 
     ratios = [d / genome_median_depth for d in depths]
-    low_count = sum(1 for r in ratios if r < low_ratio)
-    sub_count = sum(1 for r in ratios if low_ratio <= r < sub_upper)
-    n_bases = len(depths)
-
-    def _longest_block(predicate_values: list[bool]) -> int:
-        best = 0
-        run_start: int | None = None
-        for idx in range(0, max(1, n_bases - win_size + 1), step):
-            end = min(n_bases, idx + win_size)
-            window = predicate_values[idx:end]
-            all_hit = bool(window) and (sum(window) / len(window)) >= 0.8
-            if all_hit:
-                if run_start is None:
-                    run_start = idx
-                best = max(best, end - run_start)
-            else:
-                run_start = None
-        return best
-
     low_flags = [r < low_ratio for r in ratios]
     sub_flags = [low_ratio <= r < sub_upper for r in ratios]
-
+    n_bases = len(depths)
+    low_len, low_s_off, low_e_off = _longest_trimmed_block(low_flags, win_size, step)
+    sub_len, _sub_s, _sub_e = _longest_trimmed_block(sub_flags, win_size, step)
+    low_start_1 = (
+        cds_start_1based + low_s_off
+        if cds_start_1based is not None and low_s_off is not None
+        else None
+    )
+    low_end_1 = (
+        cds_start_1based + low_e_off
+        if cds_start_1based is not None and low_e_off is not None
+        else None
+    )
     return CoverageProfileInput(
         gene=gene,
+        cds_start_1based=cds_start_1based,
+        cds_end_1based=cds_end_1based,
         locus_mean_depth=sum(depths) / n_bases,
-        cds_bases_below_0_15_ratio_pct=100.0 * low_count / n_bases,
-        cds_bases_subclonal_ratio_pct=100.0 * sub_count / n_bases,
-        longest_low_depth_block_bp=_longest_block(low_flags),
-        longest_subclonal_block_bp=_longest_block(sub_flags),
+        cds_bases_below_0_15_ratio_pct=100.0 * sum(low_flags) / n_bases,
+        cds_bases_subclonal_ratio_pct=100.0 * sum(sub_flags) / n_bases,
+        longest_low_depth_block_bp=low_len,
+        longest_low_depth_start_1based=low_start_1,
+        longest_low_depth_end_1based=low_end_1,
+        longest_subclonal_block_bp=sub_len,
         flank_upstream_ratio=flank_upstream_ratio,
         flank_downstream_ratio=flank_downstream_ratio,
         sv_corroborated=sv_corroborated,
@@ -117,14 +180,12 @@ def audit_deletion_profile(
     genome_median_depth: float | None,
     rules: RulesBundle,
 ) -> DeletionCall:
-    """Classify targeted large deletion strictly gated on sample QC status."""
+    """Classify targeted large deletion with fraction-based mask checks."""
     overlaps_probe = (
         profile.overlaps_probe_window
         if profile.overlaps_probe_window is not None
         else profile.overlaps_codons_311_319
     )
-
-    # Non-Negotiable Invariant 4: never call deletions on FAIL_QC / < 15.0x samples.
     if qc_status == "FAIL_QC":
         return DeletionCall(
             gene=profile.gene,
@@ -142,46 +203,47 @@ def audit_deletion_profile(
     partial_min_bp = int(cfg["partial_deletion_min_bp"])
     partial_min_frac = float(cfg["partial_deletion_min_cds_fraction"])
     subclonal_min_bp = int(cfg["subclonal_deletion_min_bp"])
+    mask_max_frac = float(cfg["mask_overlap_max_fraction"])
+    low_ratio = float(cfg["low_depth_ratio"])
 
     locus = rules.loci.get(profile.gene)
-    cds_len = int(locus["length_bp"]) if locus else (
-        (profile.cds_end_1based - profile.cds_start_1based + 1)
-        if profile.cds_start_1based is not None and profile.cds_end_1based is not None
-        else 0
+    cds_len = (
+        int(locus["length_bp"])
+        if locus
+        else (
+            (profile.cds_end_1based - profile.cds_start_1based + 1)
+            if profile.cds_start_1based is not None and profile.cds_end_1based is not None
+            else 0
+        )
     )
-
-    is_complete = (
-        profile.cds_bases_below_0_15_ratio_pct is not None
-        and profile.cds_bases_below_0_15_ratio_pct >= complete_pct
-    ) or (
+    raw_fallback_ok = (
         genome_median_depth is not None
         and genome_median_depth >= pass_depth
         and profile.locus_mean_depth is not None
         and profile.locus_mean_depth < raw_cutoff
+        and (
+            profile.cds_bases_below_0_15_ratio_pct is None
+            or (profile.locus_mean_depth / genome_median_depth) < low_ratio
+        )
     )
+    is_complete = (
+        profile.cds_bases_below_0_15_ratio_pct is not None
+        and profile.cds_bases_below_0_15_ratio_pct >= complete_pct
+    ) or raw_fallback_ok
     if is_complete:
-        flank_up = profile.flank_upstream_ratio
-        flank_dn = profile.flank_downstream_ratio
-        low_ratio = float(cfg["low_depth_ratio"])
-        locus_start = int(locus["start"]) if locus else profile.cds_start_1based
-        locus_end = int(locus["end"]) if locus else profile.cds_end_1based
-        overlaps_mask = bool(
-            locus_start is not None
-            and locus_end is not None
-            and any(
-                m_start <= locus_end and m_end >= locus_start
-                for m_start, m_end, _ in rules.mask_intervals
-            )
+        flank_up, flank_dn = profile.flank_upstream_ratio, profile.flank_downstream_ratio
+        locus_s = int(locus["start"]) if locus else profile.cds_start_1based
+        locus_e = int(locus["end"]) if locus else profile.cds_end_1based
+        overlaps_mask = (
+            locus_s is not None
+            and locus_e is not None
+            and mask_overlap_fraction(locus_s, locus_e, rules.mask_intervals) >= mask_max_frac
         )
         flanks_intact = (
-            flank_up is not None
-            and flank_dn is not None
-            and flank_up >= flank_min
-            and flank_dn >= flank_min
+            flank_up is not None and flank_dn is not None
+            and flank_up >= flank_min and flank_dn >= flank_min
         )
-        notes: list[str] = []
-        if qc_status == "LOW_DEPTH_CAUTION":
-            notes.append("LOW_DEPTH_CAUTION")
+        notes = ["LOW_DEPTH_CAUTION"] if qc_status == "LOW_DEPTH_CAUTION" else []
         if flanks_intact or profile.sv_corroborated:
             conf: DeletionConfidence = "HIGH_CONFIDENCE"
         elif flank_up is None or flank_dn is None:
@@ -205,14 +267,25 @@ def audit_deletion_profile(
         profile.longest_low_depth_block_bp is not None
         and profile.longest_low_depth_block_bp >= partial_threshold
     ):
-        conf = "HIGH_CONFIDENCE" if profile.sv_corroborated else "MODERATE_CONFIDENCE"
-        note = "LOW_DEPTH_CAUTION" if qc_status == "LOW_DEPTH_CAUTION" else ""
+        blk_s = profile.longest_low_depth_start_1based
+        blk_e = profile.longest_low_depth_end_1based
+        p_masked = (
+            blk_s is not None
+            and blk_e is not None
+            and mask_overlap_fraction(blk_s, blk_e, rules.mask_intervals) >= mask_max_frac
+        )
+        notes = ["LOW_DEPTH_CAUTION"] if qc_status == "LOW_DEPTH_CAUTION" else []
+        if p_masked:
+            conf = "CHECK_LOW_MAPPABILITY"
+            notes.append("PARTIAL_DELETION_OVERLAPS_MASKED_REGION")
+        else:
+            conf = "HIGH_CONFIDENCE" if profile.sv_corroborated else "MODERATE_CONFIDENCE"
         return DeletionCall(
             gene=profile.gene,
             classification="PARTIAL_LARGE_DELETION",
             confidence=conf,
             overlaps_probe_window=overlaps_probe,
-            note=note,
+            note=";".join(notes),
         )
 
     if (
@@ -226,7 +299,6 @@ def audit_deletion_profile(
             overlaps_probe_window=overlaps_probe,
             note="Flag only; do not auto-upgrade to resistant without breakpoint support",
         )
-
     return DeletionCall(
         gene=profile.gene,
         classification="NONE",

@@ -33,9 +33,9 @@ rpob_numbering:
     F514F: "p.Phe433Phe"
 
 gyrb_numbering:
-  canonical_system: "H37Rv Camus (2002) / WHO 2nd Ed."
+  canonical_system: "H37Rv Camus (2002) / WHO 3rd Ed. (2026) & 2nd Ed. (2023)"
   legacy_system: "Cole (1998) / Cepheid Xpert MTB/XDR package insert"
-  qrdr_canonical_codons: [493, 505]
+  qrdr_canonical_codons: [492, 505]
   qrdr_legacy_codons: [531, 544]
   legacy_to_canonical_offset: -39
   known_aliases:

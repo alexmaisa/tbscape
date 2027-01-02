@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tbscape"
-version = "1.0.1"
+version = "1.2.0"
 description = "Deterministic, offline Python CLI and library for auditing Mycobacterium tuberculosis WGS diagnostic escape, large deletions, epistasis, and compensatory mutations."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -35,7 +35,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-bam = ["pysam>=0.22"]
 ui = ["streamlit>=1.40"]
 
 [dependency-groups]
@@ -86,7 +85,7 @@ include = [
     "/pyproject.toml",
 ]
 exclude = [
-    "rules/who_catalogue_v2.tsv.gz",
+    "rules/who_catalogue*.tsv.gz",
 ]
 
 [tool.ruff]

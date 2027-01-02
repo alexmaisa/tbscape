@@ -24,13 +24,29 @@ from tbscape.security import sanitize_filename_stem
 from tbscape.tbprofiler_txt import parse_tbprofiler_txt
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB per uploaded file
+MAX_TOTAL_UPLOAD_BYTES = 250 * 1024 * 1024  # 250 MiB aggregate batch ceiling
 MAX_UPLOAD_FILES = 200
-_ALLOWED_SUFFIXES = {".json", ".txt", ".vcf"}
+_ALLOWED_SUFFIXES = {".json", ".txt", ".vcf", ".vcf.gz"}
 
 
 def _safe_suffix(filename: str) -> str:
-    suffix = Path(filename).suffix.lower()
+    lower = Path(filename).name.lower()
+    if lower.endswith(".vcf.gz"):
+        return ".vcf.gz"
+    suffix = Path(lower).suffix
     return suffix if suffix in _ALLOWED_SUFFIXES else ".tmp"
+
+
+def _deduplicate_sample_id(base_id: str, seen: set[str]) -> str:
+    if base_id not in seen:
+        seen.add(base_id)
+        return base_id
+    idx = 2
+    while f"{base_id}_{idx}" in seen:
+        idx += 1
+    unique = f"{base_id}_{idx}"
+    seen.add(unique)
+    return unique
 
 
 def _parse_uploaded(filename: str, content: bytes, fmt: str):
@@ -50,7 +66,7 @@ def _parse_uploaded(filename: str, content: bytes, fmt: str):
         if fmt == "vcf":
             return parse_vcf_file(tmp_path)
         return parse_tbscape_json(tmp_path)
-    except InputParseError as exc:
+    except (InputParseError, OSError, ValueError) as exc:
         # Scrub temporary host filesystem path from UI-facing error messages.
         cleaned = str(exc).replace(str(tmp_path), Path(filename).name)
         raise InputParseError(cleaned) from exc
@@ -89,15 +105,25 @@ def main() -> None:
 
     audits = []
     errors = []
+    seen_ids: set[str] = set()
+    total_bytes = 0
     for item in uploaded:
         safe_name = Path(item.name).name
-        safe_id = sanitize_filename_stem(safe_name)
+        content = item.getvalue()
+        total_bytes += len(content)
+        if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            st.error(
+                "Batch exceeds maximum aggregate upload size "
+                f"({MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)} MiB)."
+            )
+            return
+        safe_id = _deduplicate_sample_id(sanitize_filename_stem(safe_name), seen_ids)
         try:
-            sample = _parse_uploaded(safe_name, item.getvalue(), fmt)
+            sample = _parse_uploaded(safe_name, content, fmt)
             sample = sample.model_copy(update={"sample_id": safe_id})
             sample.metadata.accession_id = safe_id
             audits.append(audit_sample_model(sample, rules=bundle))
-        except InputParseError as exc:
+        except (InputParseError, OSError, ValueError) as exc:
             errors.append(f"{safe_name}: {exc}")
 
     for msg in errors:
@@ -109,14 +135,32 @@ def main() -> None:
     rows = [audit_to_master_row(audit, rules=bundle) for audit in audits]
     rows.sort(key=lambda r: str(r["accession_id"]))
 
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5, c6 = st.columns(6)
     c1.metric("Samples audited", len(audits))
     c2.metric("QC PASS", sum(1 for a in audits if a["qc_status"] == "PASS"))
     c3.metric("Xpert escape flag", sum(1 for a in audits if a["xpert_escape_flag"] == 1))
     c4.metric(
-        "BPaLM blind-spot (G1/2/LoF)",
+        "Probe dropout flag",
+        sum(1 for a in audits if a.get("xpert_probe_dropout_flag", 0) == 1),
+    )
+    c5.metric(
+        "BPaLM blind-spot",
         sum(1 for a in audits if a["bpalm_xdr_blind_spot_flag"] == 1),
     )
+    c6.metric(
+        "DR profile ambiguous",
+        sum(1 for a in audits if a.get("dr_profile_ambiguity_flags")),
+    )
+    degraded = sum(
+        1
+        for a in audits
+        if a.get("deletion_audit_status") != "FULL_PER_BASE"
+    )
+    if degraded:
+        st.warning(
+            f"{degraded} sample(s) do not have FULL_PER_BASE deletion auditing "
+            "(inspect deletion_audit_status in the table below)."
+        )
 
     st.subheader("Cohort Audit Summary")
     st.dataframe(rows, use_container_width=True)

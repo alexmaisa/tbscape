@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from tbscape.epistasis_engine import RESISTANCE_CALLS
+from tbscape._clinical import is_active_deletion
+from tbscape.epistasis_engine import NON_CALLABLE_TIERS, RESISTANCE_CALLS
 from tbscape.models import (
     CompensatoryCall,
     DeletionCall,
@@ -29,10 +30,14 @@ def score_compensatory_variants(
     primary_r_genes = {
         var.gene
         for var in graded_variants
-        if var.base_call in RESISTANCE_CALLS and var.heteroresistance_tier != "FILTERED_NOISE"
+        if var.heteroresistance_tier not in NON_CALLABLE_TIERS
+        and (
+            var.base_call in RESISTANCE_CALLS
+            or any(var.call_for_drug(d) in RESISTANCE_CALLS for d in var.drugs)
+        )
     }
     for gene, del_call in deletions.items():
-        if del_call.classification in ("COMPLETE_GENE_DELETION", "PARTIAL_LARGE_DELETION"):
+        if is_active_deletion(del_call):
             primary_r_genes.add(gene)
 
     grouped: dict[str, list[CompensatoryCall]] = {}
@@ -41,7 +46,7 @@ def score_compensatory_variants(
     for var in graded_variants:
         if var.gene not in paired_reqs:
             continue
-        if var.heteroresistance_tier == "FILTERED_NOISE":
+        if var.heteroresistance_tier in NON_CALLABLE_TIERS:
             continue
 
         hgvs = var.who_hgvs or "unknown"
@@ -78,13 +83,17 @@ def score_compensatory_variants(
             "synonymous",
             "intergenic",
             "promoter",
+            "non_coding",
         ):
             call = CompensatoryCall(
                 gene=var.gene,
                 who_hgvs=hgvs,
                 paired_primary_gene=paired_gene,
                 tier="TIER_2_PUTATIVE_COMPENSATORY",
-                note="TIER_2_CHECK_HOMOPLASY",
+                note=(
+                    "TIER_2_CHECK_HOMOPLASY: single-isolate WGS cannot confirm phylogenetic "
+                    "homoplasy or exclude lineage-specific neutral non-synonymous variants"
+                ),
             )
             export_tokens.append(f"{var.gene}:{hgvs}[TIER_2]")
         else:
@@ -114,3 +123,30 @@ def classify_transmission_cluster(
     if min_snp_distance <= int(cfg["plausible_cluster_max_snps"]):
         return "PLAUSIBLE_TRANSMISSION_CLUSTER"
     return "UNCLUSTERED"
+
+
+def has_eis_promoter_lof_epistasis_candidate(
+    graded_variants: list[NormalizedVariant],
+    deletions: dict[str, DeletionCall],
+    rules: RulesBundle,
+) -> bool:
+    """Detect co-occurring eis promoter resistance and eis CDS LoF without overriding R."""
+    lof_consequences = set(rules.who_expert_rules["lof_consequences"])
+    has_promoter_r = any(
+        var.gene == "eis"
+        and var.heteroresistance_tier not in NON_CALLABLE_TIERS
+        and var.consequence == "promoter"
+        and any(var.call_for_drug(d) in RESISTANCE_CALLS for d in var.drugs)
+        for var in graded_variants
+    )
+    if not has_promoter_r:
+        return False
+    has_cds_lof = any(
+        var.gene == "eis"
+        and var.heteroresistance_tier not in NON_CALLABLE_TIERS
+        and var.consequence in lof_consequences
+        for var in graded_variants
+    )
+    eis_del = deletions.get("eis")
+    has_complete_del = eis_del is not None and eis_del.classification == "COMPLETE_GENE_DELETION"
+    return has_cds_lof or has_complete_del
