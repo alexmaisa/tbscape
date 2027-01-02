@@ -4,51 +4,51 @@
   "results": [
     {
       "cohort_size": 20,
-      "csv_bytes": 5458,
-      "engine_seconds": 0.0087,
-      "io_seconds": 0.0031,
-      "json_total_bytes": 70986,
-      "peak_python_mb": 0.1,
-      "peak_rss_mb": 35.12,
-      "rules_bundle_sha256": "343707de88df",
-      "samples_per_sec_engine": 2298.3,
-      "total_seconds": 0.0118
+      "csv_bytes": 6439,
+      "engine_seconds": 0.0274,
+      "io_seconds": 0.0037,
+      "json_total_bytes": 90363,
+      "peak_python_mb": 0.12,
+      "peak_rss_mb": 35.75,
+      "rules_bundle_sha256": "f2e5df4b372c",
+      "samples_per_sec_engine": 730.6,
+      "total_seconds": 0.031
     },
     {
       "cohort_size": 100,
-      "csv_bytes": 25508,
-      "engine_seconds": 0.0376,
-      "io_seconds": 0.016,
-      "json_total_bytes": 354930,
-      "peak_python_mb": 0.46,
-      "peak_rss_mb": 36.02,
-      "rules_bundle_sha256": "343707de88df",
-      "samples_per_sec_engine": 2657.9,
-      "total_seconds": 0.0536
+      "csv_bytes": 30081,
+      "engine_seconds": 0.1406,
+      "io_seconds": 0.0158,
+      "json_total_bytes": 451815,
+      "peak_python_mb": 0.56,
+      "peak_rss_mb": 36.89,
+      "rules_bundle_sha256": "f2e5df4b372c",
+      "samples_per_sec_engine": 711.2,
+      "total_seconds": 0.1564
     },
     {
       "cohort_size": 500,
-      "csv_bytes": 125762,
-      "engine_seconds": 0.1862,
-      "io_seconds": 0.0739,
-      "json_total_bytes": 1774650,
-      "peak_python_mb": 2.24,
-      "peak_rss_mb": 40.77,
-      "rules_bundle_sha256": "343707de88df",
-      "samples_per_sec_engine": 2685.4,
-      "total_seconds": 0.2601
+      "csv_bytes": 148295,
+      "engine_seconds": 0.7008,
+      "io_seconds": 0.0773,
+      "json_total_bytes": 2259075,
+      "peak_python_mb": 2.75,
+      "peak_rss_mb": 42.52,
+      "rules_bundle_sha256": "f2e5df4b372c",
+      "samples_per_sec_engine": 713.5,
+      "total_seconds": 0.778
     },
     {
       "cohort_size": 1523,
-      "csv_bytes": 381989,
-      "engine_seconds": 0.5737,
-      "io_seconds": 0.2193,
-      "json_total_bytes": 5404256,
-      "peak_python_mb": 6.8,
-      "peak_rss_mb": 52.55,
-      "rules_bundle_sha256": "343707de88df",
-      "samples_per_sec_engine": 2654.8,
-      "total_seconds": 0.793
+      "csv_bytes": 450461,
+      "engine_seconds": 2.1488,
+      "io_seconds": 0.2229,
+      "json_total_bytes": 6879544,
+      "peak_python_mb": 8.33,
+      "peak_rss_mb": 58.55,
+      "rules_bundle_sha256": "f2e5df4b372c",
+      "samples_per_sec_engine": 708.8,
+      "total_seconds": 2.3717
     }
   ]
 }

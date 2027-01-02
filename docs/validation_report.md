@@ -1,12 +1,51 @@
-# Validation Summary (`v1.0.0`, `N = 1,020`)
+# Validation Summary (`v1.2.1` Re-Evaluation & `v1.0.0` Baseline, `N = 1,020`)
 
 Technical summary of deterministic execution and comparator benchmarking for TBScape
-`v1.0.0` (`rules/` bundle `2027.01.0`, manifest SHA-256 `b3185ad727f6`,
-`OUTPUT_SCHEMA_VERSION = "1.1.0"`). Full per-sample audit tables, statistical JSON outputs,
-and reproduction scripts are archived separately with the accompanying manuscript rather than
-bundled in this MIT software repository.
+**`v1.2.1`** (`rules/` bundle `2027.01.2`, manifest SHA-256 `f2e5df4b372c`,
+`OUTPUT_SCHEMA_VERSION = "1.3.0"`), compared side-by-side against the locked **`v1.0.0`**
+baseline (`2027.01.0`, manifest SHA-256 `b3185ad727f6`, `OUTPUT_SCHEMA_VERSION = "1.1.0"`).
+Full per-sample audit tables, statistical JSON outputs, and reproduction scripts are archived
+separately with the accompanying manuscript rather than bundled in this MIT software repository.
 
-## 1. Cohort Composition and QC Gates
+## 0. `v1.2.1` Re-Evaluation Summary (`N = 1,020`, Deltas vs `v1.0.0`)
+
+All `1,020` runs executed with `0` errors (`140.56 s` wall-clock; `--allow-degraded-region-bed`
+supplied explicitly for the `996` non-`FAIL_QC` region-only runs; fail-closed rejection without
+the flag was verified). `v1.2.1` also fixes minor-heteroresistance preservation on
+`bdq_epistasis_status` and `drug_calls["bedaquiline"]` (`ERR2510260`, `ERR553357`; `1,018` of
+`1,020` rows matched `v1.2.0` identically).
+
+| Metric | `v1.0.0` (`2027.01.0`) | **`v1.2.1` (`2027.01.2`)** | Delta | Driver |
+| :--- | :---: | :---: | :---: | :--- |
+| QC (`PASS` / `LOW_DEPTH_CAUTION` / `FAIL_QC`) | `977 / 30 / 13` | `977 / 30 / 13` | `0` | No QC regressions (`N = 1,019`: `976 / 30 / 13`) |
+| `deletion_audit_status` | *(not emitted)* | `996` degraded / `13` disabled / `11` full | new | Explicit fail-closed `regions.bed` tracking |
+| `xpert_escape_flag` (`1,020` / `1,019`) | `125` / `124` | **`121` / `121`** | `-4` / `-3` | `5` `katG` cases detected via `oxyR-ahpC` surrogate |
+| `xpert_probe_dropout_flag` | *(not emitted)* | **`0`** | new | All `3` `FULL_PER_BASE` `katG` deletions carry `ahpC` promoter variants |
+| `bpalm_xdr_blind_spot_flag` | `88` | **`91`** | `+3` | `2` `fbiD` deletions (`ERR2184312`, `ERR2184625`) + `ERR2510499` (`DP = 17`) |
+| `bpalm_group3_monitored_flag` | — | **`450`** | tracked | Isolated from Group 1/2/LoF blind spots |
+| Compensatory samples (`comp_mut != none`) | `195` | **`158`** (`158` at `1,019`) | `-37` | Neutral `rpoC p.Gly594Glu` (`53`) & `p.Glu1092Asp` (`2`) excluded |
+| `EPISTATICALLY_SUSCEPTIBLE` | `8` | **`8`** | `0` | `8 / 8` pass binomial Wilson 95% lower bound (`>= 0.8808`) |
+| `RESISTANT` / `INTERIM` / `MINOR_HETERO` (`Rv0678`) | `36` / `27` / *(—)* | **`35` / `27` / `2`** | `-1` / `0` / `+2` | `ERR2510499` (`DP = 17`); `ERR2510260` & `ERR553357` minor-only |
+| `MTBGT` Xpert Ultra parity (`N = 1,020`) | `994 (97.45%)` | **`994 (97.45%)`** | `0` | Zero new or resolved `rpoB` discordances |
+| Companion VCF `mean_bq` / `mean_mq` | `60,132` (`96.45%`) | **`60,192` (`96.54%`)** | `+60` | `canonical_trim_allele()` matching; unmatched `42 → 39` |
+| `UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED` | *(not emitted)* | **`100`** (`5` samples) | new | Fail-closed minor heteroresistance without BQ/MQ |
+| `OXIDATIVE_DAMAGE_SAMPLE_CAUTION_UNVERIFIED_ORIENTATION` | `7` *(unqualified)* | **`7`** | relabeled | `freeBayes` VCFs lack `F1R2`/`F2R1` orientation tags |
+| `VCF_FILTER_FAILED` variants | *(not enforced)* | **`1`** | new | Non-`PASS` VCF `FILTER` enforcement |
+| Minor-only drug calls | *(unlabeled)* | **`20`** (`11` samples) | new | `MINOR_HETERORESISTANCE_DRIVEN = 11` |
+
+- **Clinical pDST deltas (`v1.0.0 → v1.2.1`, `n = 465`):** Only **4 drugs** shifted, driven by two `DP = 17` isolates unlocked by `major_min_dp: 20 → 10`:
+  - **Amikacin (`n = 323`):** `TP 24 → 25`, `FN 25 → 24`, Sens `48.98% → 51.02%` (`37.47–64.42%`), `κ = 0.5871 → 0.6059` (`ERR2510361`, `rrs n.1401A>G`).
+  - **Kanamycin (`n = 199`):** `TP 26 → 27`, `FN 12 → 11`, Sens `68.42% → 71.05%` (`55.24–83.00%`), `κ = 0.7623 → 0.7830` (`ERR2510361`).
+  - **Clofazimine (`n = 201`):** `TP 10 → 11`, `FN 50 → 49`, Sens `16.67% → 18.33%` (`10.56–29.92%`), `κ = 0.1090 → 0.1287` (`ERR2510499`, `Rv0678 c.139_140dupGA`).
+  - **Bedaquiline (`n = 198`):** `TN 150 → 149`, `FP 8 → 9`, Spec `94.94% → 94.30%` (`89.53–96.97%`), `κ = 0.3598 → 0.3483` (`ERR2510499`, `BDQ=S, CFZ=R`). Combined `n = 213` (with `15` Guo 2022 isolates): Sens `41.82%` (`29.74–54.97%`), Spec `94.30%` (`89.53–96.97%`), `κ = 0.4182`.
+  - **Sensitivity analysis excluding minor heteroresistance (`v1.2.1`):** bedaquiline `FP 9 → 8` (Spec `94.30% → 94.90%`), clofazimine `FP 11 → 10` (Spec `92.20% → 92.86%`), ethambutol `TP 146 → 144` (Sens `90.68% → 90.57%`), isoniazid `TP 226 → 225` (Sens `90.76% → 90.73%`). `n_ambiguous_excluded = 0` across all `14` drugs.
+- **WHO `dr_profile` (`v1.2.1`):** `Sensitive = 545`, `Hr-TB = 73`, `RR-TB = 31`, `Mono-R = 65`, `Poly-R = 20`, `MDR = 182`, `Pre-XDR = 75`, `XDR = 29` (`ERR2510499` moved `Pre-XDR → XDR`).
+- **Clinical stratification (`v1.2.1`):** `borderline_rif_pdst_caveat = 84`, `inh_resistance_level` (`HIGH_LEVEL_KATG = 251`, `LOW_LEVEL_INHA_FABG1 = 50`, `BOTH_HIGH_AND_LOW = 57`), `mfx_resistance_level` (`HIGH_LEVEL_MFX = 72`, `LOW_LEVEL_MFX_CONSIDER_HIGH_DOSE = 38`).
+- **Synthetic scaling (`v1.2.1`, `f2e5df4b372c`, `N = 1,523`):** `2.15 s` engine time (`2.37 s` total with JSON/CSV export), `8.33 MiB` peak Python memory, `58.55 MiB` peak RSS ([benchmarks/synthetic_scaling.md](benchmarks/synthetic_scaling.md)).
+
+---
+
+## 1. Cohort Composition and QC Gates (`v1.0.0` Baseline Archive)
 
 - Total public MTBC WGS runs (ENA/NCBI SRA): `1,020` (`465` clinical isolates with pDST,
   `15` *in vitro* bedaquiline-selected isolates, `540` additional surveillance or control runs).
