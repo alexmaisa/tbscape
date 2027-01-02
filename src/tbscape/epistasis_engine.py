@@ -212,6 +212,47 @@ def grade_variant(
     )
 
 
+_R_CALL_RANK = {
+    "RESISTANT": 4,
+    "RESISTANT_INTERIM": 3,
+    "RESISTANT_MINOR_HETERO": 2,
+    "RESISTANT_INTERIM_MINOR_HETERO": 1,
+}
+
+
+def _resolve_epistasis_r_status(
+    variants: list[NormalizedVariant],
+    drugs: list[str],
+    has_deletion: bool = False,
+) -> str:
+    """Resolve highest resistance call while preserving minor-heteroresistance suffixes."""
+    calls: list[str] = []
+    for var in variants:
+        target_drugs = var.drugs or drugs
+        raw_calls = (
+            [var.call_for_drug(d) for d in target_drugs]
+            if target_drugs
+            else [var.base_call]
+        )
+        for call in raw_calls:
+            if call not in RESISTANCE_CALLS:
+                continue
+            if var.heteroresistance_tier == "MINOR_HETERORESISTANCE_WARNING":
+                if call == "RESISTANT":
+                    calls.append("RESISTANT_MINOR_HETERO")
+                elif call == "RESISTANT_INTERIM":
+                    calls.append("RESISTANT_INTERIM_MINOR_HETERO")
+                else:
+                    calls.append(call)
+            else:
+                calls.append(call)
+    if has_deletion:
+        calls.append("RESISTANT_INTERIM")
+    if not calls:
+        return "RESISTANT_INTERIM"
+    return max(calls, key=lambda label: _R_CALL_RANK.get(label, 0))
+
+
 def resolve_bdq_cfz_epistasis(
     graded_variants: list[NormalizedVariant],
     rules: RulesBundle,
@@ -261,11 +302,7 @@ def resolve_bdq_cfz_epistasis(
     )
 
     if direct_target_r:
-        status = (
-            "RESISTANT"
-            if any(v.base_call == "RESISTANT" for v in direct_target_r)
-            else "RESISTANT_INTERIM"
-        )
+        status = _resolve_epistasis_r_status(direct_target_r, ["bedaquiline"])
         direct_drugs = {d for v in direct_target_r for d in v.drugs}
         overridden: list[str] = []
         ambiguous: list[str] = []
@@ -307,14 +344,8 @@ def resolve_bdq_cfz_epistasis(
         rv_has_deletion, suppressor_genes_hit, epi_thresh,
     )
     if decision == "NO_SUPPRESSOR":
-        best = (
-            "RESISTANT"
-            if any(
-                v.call_for_drug(d) == "RESISTANT"
-                for v in rv0678_r
-                for d in (v.drugs or affected_drugs)
-            )
-            else "RESISTANT_INTERIM"
+        best = _resolve_epistasis_r_status(
+            rv0678_r, affected_drugs, has_deletion=rv_has_deletion
         )
         return EpistasisOutcome(
             status=best, audit_note=note, raw_rv0678_preserved=True, warnings=epi_warns
