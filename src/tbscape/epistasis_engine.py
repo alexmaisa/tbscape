@@ -1,7 +1,8 @@
-"""WHO v2 grading, Tier 1 LoF rule, heteroresistance, and Rv0678 epistasis engine."""
+"""WHO grading, Tier 1 LoF, borderline rpoB, heteroresistance, and Rv0678 epistasis."""
 
 from __future__ import annotations
 
+from tbscape._epistasis_rules import evaluate_suppressor_override
 from tbscape.models import (
     EpistasisOutcome,
     HeteroresistanceTier,
@@ -10,12 +11,20 @@ from tbscape.models import (
 )
 from tbscape.rules_loader import RulesBundle
 
-RESISTANCE_CALLS = {"RESISTANT", "RESISTANT_INTERIM"}
+MINOR_RESISTANCE_CALLS = {"RESISTANT_MINOR_HETERO", "RESISTANT_INTERIM_MINOR_HETERO"}
+RESISTANCE_CALLS = {"RESISTANT", "RESISTANT_INTERIM"} | MINOR_RESISTANCE_CALLS
+NON_CALLABLE_TIERS = {"FILTERED_NOISE", "UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED"}
+EPISTASIS_AMBIGUOUS_STATUSES = {
+    "EPISTASIS_AMBIGUOUS_HETEROGENEOUS",
+    "EPISTASIS_PUTATIVE_MMPS5_CONFIRM_PDST",
+}
 _DRUG_ALIASES: dict[str, str] = {
-    "levofloxacin": "fluoroquinolones",
-    "moxifloxacin": "fluoroquinolones",
-    "ofloxacin": "fluoroquinolones",
-    "ciprofloxacin": "fluoroquinolones",
+    "lfx": "levofloxacin",
+    "mfx": "moxifloxacin",
+    "ofx": "ofloxacin",
+    "cip": "ciprofloxacin",
+    "fq": "fluoroquinolones",
+    "fluoroquinolone": "fluoroquinolones",
 }
 
 
@@ -24,9 +33,12 @@ def assign_heteroresistance_tier(
     rules: RulesBundle,
     qc_status: QCStatus = "PASS",
 ) -> tuple[HeteroresistanceTier | None, list[str]]:
-    """Assign a heteroresistance tier without coercing missing numeric fields to zero."""
+    """Assign heteroresistance tier with symmetric MAJOR/FIXED gates and fail-closed MINOR."""
     cfg = rules.thresholds["heteroresistance"]
     warnings: list[str] = []
+
+    if variant.vcf_filter_failed:
+        return "FILTERED_NOISE", ["VCF_FILTER_FAILED"]
 
     if variant.vaf is None:
         warnings.append("QUALITY_UNVERIFIED_EXTERNAL_CALL")
@@ -36,45 +48,69 @@ def assign_heteroresistance_tier(
     ad = variant.ad_alt
     dp = variant.dp
     bq = variant.mean_bq
-    missing_depth = ad is None or dp is None
+    mq = variant.mean_mq
+    fwd = variant.strand_fwd_alt
+    rev = variant.strand_rev_alt
+    fm_min_bq = float(cfg["fixed_major_min_mean_bq"])
+    fm_min_mq = float(cfg["fixed_major_min_mean_mq"])
+    require_bi = bool(cfg.get("require_bidirectional_strand_when_present", True))
 
     if vaf >= float(cfg["fixed_min_vaf"]):
         if ad is None or dp is None:
             warnings.append("QUALITY_UNVERIFIED_EXTERNAL_CALL")
             return "FIXED_VARIANT", warnings
-        if ad >= int(cfg["fixed_min_ad_alt"]) and dp >= int(cfg["fixed_min_dp"]):
-            return "FIXED_VARIANT", warnings
-        return "FILTERED_NOISE", warnings
+        if ad < int(cfg["fixed_min_ad_alt"]) or dp < int(cfg["fixed_min_dp"]):
+            return "FILTERED_NOISE", warnings
+        if (bq is not None and bq < fm_min_bq) or (mq is not None and mq < fm_min_mq):
+            return "FILTERED_NOISE", ["LOW_QUALITY_METRICS_MAJOR_OR_FIXED_FILTERED"]
+        if (
+            fwd is not None
+            and rev is not None
+            and ad >= int(cfg["fixed_extreme_strand_bias_min_ad"])
+            and (fwd < 1 or rev < 1)
+        ):
+            warnings.append("EXTREME_STRAND_BIAS_FIXED_CAUTION")
+        return "FIXED_VARIANT", warnings
 
     if vaf >= float(cfg["major_min_vaf"]):
         if ad is None or dp is None:
             warnings.append("QUALITY_UNVERIFIED_EXTERNAL_CALL")
             return "MAJOR_HETERORESISTANCE", warnings
-        if ad >= int(cfg["major_min_ad_alt"]) and dp >= int(cfg["major_min_dp"]):
-            warnings.append("HETERORESISTANT_MAJOR")
-            return "MAJOR_HETERORESISTANCE", warnings
-        return "FILTERED_NOISE", warnings
+        if ad < int(cfg["major_min_ad_alt"]) or dp < int(cfg["major_min_dp"]):
+            return "FILTERED_NOISE", warnings
+        if (bq is not None and bq < fm_min_bq) or (mq is not None and mq < fm_min_mq):
+            return "FILTERED_NOISE", ["LOW_QUALITY_METRICS_MAJOR_OR_FIXED_FILTERED"]
+        if (
+            require_bi
+            and fwd is not None
+            and rev is not None
+            and ad >= int(cfg["major_require_bidirectional_min_ad"])
+            and (fwd < 1 or rev < 1)
+        ):
+            return "FILTERED_NOISE", ["UNIDIRECTIONAL_STRAND_MAJOR_FILTERED"]
+        warnings.append("HETERORESISTANT_MAJOR")
+        return "MAJOR_HETERORESISTANCE", warnings
 
     if vaf >= float(cfg["minor_min_vaf"]):
         if qc_status in ("LOW_DEPTH_CAUTION", "FAIL_QC"):
-            warnings.append("MINOR_HETERORESISTANCE_SUPPRESSED_LOW_DEPTH")
-            return "FILTERED_NOISE", warnings
+            return "FILTERED_NOISE", ["MINOR_HETERORESISTANCE_SUPPRESSED_LOW_DEPTH"]
+        if bool(cfg.get("minor_require_complete_read_metrics", True)) and (
+            ad is None or dp is None or bq is None or mq is None or fwd is None or rev is None
+        ):
+            return (
+                "UNVERIFIED_MINOR_CANDIDATE_NOT_CALLED",
+                ["MINOR_HETERORESISTANCE_NOT_CALLED_MISSING_VCF_METRICS"],
+            )
         if ad is not None and ad < int(cfg["minor_min_ad_alt"]):
             return "FILTERED_NOISE", warnings
         if dp is not None and dp < int(cfg["minor_min_dp"]):
             return "FILTERED_NOISE", warnings
         if bq is not None and bq < float(cfg["minor_min_mean_bq"]):
             return "FILTERED_NOISE", warnings
-        mq = variant.mean_mq
-        if mq is not None and mq < float(cfg.get("minor_min_mean_mq", 20.0)):
+        if mq is not None and mq < float(cfg["minor_min_mean_mq"]):
             return "FILTERED_NOISE", warnings
-        require_bi = bool(cfg.get("require_bidirectional_strand_when_present", True))
-        fwd = variant.strand_fwd_alt
-        rev = variant.strand_rev_alt
         if require_bi and fwd is not None and rev is not None and (fwd < 1 or rev < 1):
             return "FILTERED_NOISE", warnings
-        if missing_depth or bq is None:
-            warnings.append("QUALITY_UNVERIFIED_EXTERNAL_CALL")
         warnings.append("MINOR_HETERORESISTANCE_WARNING")
         return "MINOR_HETERORESISTANCE_WARNING", warnings
 
@@ -86,7 +122,7 @@ def grade_variant(
     rules: RulesBundle,
     qc_status: QCStatus = "PASS",
 ) -> NormalizedVariant:
-    """Apply WHO Group 1-5 grading, optional local WHO catalog lookup, and Tier 1 LoF."""
+    """Apply WHO grading, local catalog lookup, native borderline rpoB, and Tier 1 LoF."""
     expert = rules.who_expert_rules
     who_groups: dict[int, dict[str, str]] = expert["who_groups"]
     lof_consequences = set(expert["lof_consequences"])
@@ -103,6 +139,8 @@ def grade_variant(
         if variant.drug_who_groups
         else None
     )
+    extra_warnings: set[str] = set()
+
     if who_group is None and variant.who_hgvs and rules.who_catalogue:
         match = rules.who_catalogue.get((variant.gene, variant.who_hgvs))
         if match is not None:
@@ -115,18 +153,30 @@ def grade_variant(
             if not drugs:
                 drugs = sorted(per_drug_match)
 
-    base_call: str | None = None
-    if who_group is not None and who_group in who_groups:
-        base_call = str(who_groups[who_group]["default_call"])
+    # Native borderline rpoB grading for standalone VCFs lacking INFO/WHO_GROUP (B-01).
+    if (
+        variant.borderline_rif_mutation
+        and who_group is None
+        and (not drug_who_groups or "rifampicin" not in drug_who_groups)
+    ):
+        who_group = 1
+        if "rifampicin" not in drugs:
+            drugs.append("rifampicin")
+            drugs.sort()
+        drug_who_groups = {**(drug_who_groups or {}), "rifampicin": 1}
+        extra_warnings.add("BORDERLINE_RIF_NATIVE_GRADED")
 
-    drug_base_calls: dict[str, str] = {}
-    if drug_who_groups:
-        for drug_key, grp in sorted(drug_who_groups.items()):
-            if grp in who_groups:
-                drug_base_calls[drug_key] = str(who_groups[grp]["default_call"])
+    base_call: str | None = (
+        str(who_groups[who_group]["default_call"])
+        if who_group is not None and who_group in who_groups
+        else None
+    )
+    drug_base_calls: dict[str, str] = {
+        drug_key: str(who_groups[grp]["default_call"])
+        for drug_key, grp in sorted((drug_who_groups or {}).items())
+        if grp in who_groups
+    }
 
-    # Rule 1 (WHO Expert Rule 1): Tier 1 LoF upgrades only ungraded or Group 3 variants
-    # in validated non-essential activators/repressors; never overwrite Group 4/5 benign calls.
     is_tier1_lof = (
         variant.consequence in lof_consequences
         and variant.gene in tier1_lof_genes
@@ -142,7 +192,7 @@ def grade_variant(
                 drug_base_calls[lof_drug] = "RESISTANT_INTERIM"
 
     tier, tier_warnings = assign_heteroresistance_tier(variant, rules, qc_status=qc_status)
-    merged_warnings = set(variant.warnings) | set(tier_warnings)
+    merged_warnings = set(variant.warnings) | extra_warnings | set(tier_warnings)
     has_r_call = base_call in RESISTANCE_CALLS or any(
         call in RESISTANCE_CALLS for call in drug_base_calls.values()
     )
@@ -162,92 +212,13 @@ def grade_variant(
     )
 
 
-def _suppressor_override_note(base_note: str, suppressor_genes_hit: set[str]) -> str:
-    if suppressor_genes_hit == {"mmpS5"}:
-        return (
-            f"{base_note} (mmpS5-only LoF: mechanistic MmpS5-MmpL5 assembly dependence, "
-            "sparser clinical pDST evidence than mmpL5; confirm with pDST)"
-        )
-    return base_note
-
-
-def _evaluate_suppressor_override(
-    rv0678_r: list[NormalizedVariant],
-    suppressor_lofs: list[NormalizedVariant],
-    has_complete_del: bool,
-    has_partial_del: bool,
-    rv_has_deletion: bool,
-    suppressor_genes_hit: set[str],
-    epi_thresh: dict[str, float],
-) -> tuple[str, str]:
-    """Return (override_decision, rationale) for Rv0678 paired with mmpL5/mmpS5 LoF."""
-    if not suppressor_lofs and not has_complete_del and not has_partial_del:
-        return "NO_SUPPRESSOR", "Rv0678 resistance variant or deletion without mmpL5/mmpS5 LoF"
-    if has_complete_del:
-        note = _suppressor_override_note(
-            "Rv0678 resistance negated by complete mmpL5/mmpS5 deletion",
-            suppressor_genes_hit,
-        )
-        return "OVERRIDE", note
-    if not suppressor_lofs and has_partial_del:
-        return (
-            "AMBIGUOUS",
-            "Partial large deletion of mmpL5/mmpS5 paired with Rv0678 resistance; "
-            "require breakpoint/pDST confirmation",
-        )
-    fixed_min_vaf = float(epi_thresh["rv0678_mmpl5_fixed_lof_min_vaf"])
-    vaf_tol = float(epi_thresh["rv0678_mmpl5_vaf_tolerance"])
-    rv_vafs = [v.vaf for v in rv0678_r]
-    lof_vafs = [v.vaf for v in suppressor_lofs]
-    if any(v is None for v in rv_vafs) or any(v is None for v in lof_vafs):
-        return (
-            "AMBIGUOUS",
-            "Missing VAF metadata prevents safe epistasis override; manual review",
-        )
-    max_lof_vaf = max(v for v in lof_vafs if v is not None)
-    if rv_has_deletion and max_lof_vaf < max(fixed_min_vaf, 1.0 - vaf_tol):
-        return (
-            "AMBIGUOUS",
-            "Unphased mmpL5/mmpS5 LoF paired with Rv0678 deletion cannot exclude "
-            "intact-pump subclone; require pDST/manual review",
-        )
-    if rv_vafs:
-        known_rv_vafs = [v for v in rv_vafs if v is not None]
-        max_rv_vaf = max(known_rv_vafs)
-        min_rv_vaf = min(known_rv_vafs)
-        # Pigeonhole non-disjointness plus clonal-specificity refinement (P0.8).
-        pigeonhole_ok = all((rv_vaf + max_lof_vaf) > 1.0 for rv_vaf in known_rv_vafs)
-        background_ok = min_rv_vaf >= fixed_min_vaf or (1.0 - max_lof_vaf) <= vaf_tol
-        if (
-            max_lof_vaf >= fixed_min_vaf
-            and max_lof_vaf >= (max_rv_vaf - vaf_tol)
-            and pigeonhole_ok
-            and background_ok
-        ):
-            note = _suppressor_override_note(
-                "Rv0678 resistance negated by clonally fixed mmpL5/mmpS5 LoF",
-                suppressor_genes_hit,
-            )
-            return "OVERRIDE", note
-        return (
-            "AMBIGUOUS",
-            "Unphased co-occurrence or subclonal mmpL5/mmpS5 LoF cannot exclude "
-            "an intact-mmpL5 resistant subclone; require pDST/manual review",
-        )
-    note = _suppressor_override_note(
-        "Rv0678 deletion negated by clonally fixed mmpL5/mmpS5 LoF",
-        suppressor_genes_hit,
-    )
-    return "OVERRIDE", note
-
-
 def resolve_bdq_cfz_epistasis(
     graded_variants: list[NormalizedVariant],
     rules: RulesBundle,
     complete_deleted_genes: set[str] | None = None,
     partial_deleted_genes: set[str] | None = None,
 ) -> EpistasisOutcome:
-    """Resolve allele-frequency-aware Rv0678-mmpL5/mmpS5 epistasis (WHO Rule 2)."""
+    """Resolve binomial allele-frequency-aware Rv0678-mmpL5/mmpS5 epistasis."""
     rule_cfg = rules.who_expert_rules["epistasis_rules"][0]
     epi_thresh = rules.thresholds["epistasis"]
     primary_gene = str(rule_cfg["primary_gene"])
@@ -259,26 +230,23 @@ def resolve_bdq_cfz_epistasis(
     partial_set = partial_deleted_genes or set()
 
     direct_target_r = [
-        v
-        for v in graded_variants
+        v for v in graded_variants
         if v.gene in non_overridden_genes
         and v.base_call in RESISTANCE_CALLS
-        and v.heteroresistance_tier != "FILTERED_NOISE"
+        and v.heteroresistance_tier not in NON_CALLABLE_TIERS
     ]
     rv0678_r = [
-        v
-        for v in graded_variants
+        v for v in graded_variants
         if v.gene == primary_gene
-        and v.heteroresistance_tier != "FILTERED_NOISE"
+        and v.heteroresistance_tier not in NON_CALLABLE_TIERS
         and any(v.call_for_drug(d) in RESISTANCE_CALLS for d in (v.drugs or affected_drugs))
     ]
     rv_has_deletion = primary_gene in (complete_set | partial_set)
     suppressor_lofs = [
-        v
-        for v in graded_variants
+        v for v in graded_variants
         if v.gene in suppressor_genes
         and v.consequence in suppressor_consequences
-        and v.heteroresistance_tier != "FILTERED_NOISE"
+        and v.heteroresistance_tier not in NON_CALLABLE_TIERS
     ]
     suppressor_complete_genes = (complete_set & suppressor_genes) | {
         v.gene for v in suppressor_lofs if v.is_complete_deletion
@@ -301,30 +269,30 @@ def resolve_bdq_cfz_epistasis(
         direct_drugs = {d for v in direct_target_r for d in v.drugs}
         overridden: list[str] = []
         ambiguous: list[str] = []
+        epi_warns: list[str] = []
         note = "Direct target mutation is not subject to mmpL5/mmpS5 epistasis override"
         if rv0678_r or rv_has_deletion:
-            decision, _ = _evaluate_suppressor_override(
+            decision, _dec_note, epi_warns = evaluate_suppressor_override(
                 rv0678_r, suppressor_lofs, has_complete_del, has_partial_del,
                 rv_has_deletion, suppressor_genes_hit, epi_thresh,
             )
             if decision == "OVERRIDE":
                 overridden = [d for d in affected_drugs if d not in direct_drugs]
                 if overridden:
-                    note = _suppressor_override_note(
+                    note = (
                         "Direct target mutation retains bedaquiline resistance; "
-                        f"mmpL5/mmpS5 LoF overrides {', '.join(overridden)}",
-                        suppressor_genes_hit,
+                        f"mmpL5 LoF overrides {', '.join(overridden)}"
                     )
-            elif decision == "AMBIGUOUS":
+            elif decision in ("AMBIGUOUS", "PUTATIVE_MMPS5"):
                 ambiguous = [d for d in affected_drugs if d not in direct_drugs]
                 if ambiguous:
                     note = (
                         "Direct target mutation retains bedaquiline resistance; "
-                        f"unphased/partial mmpL5/mmpS5 LoF leaves {', '.join(ambiguous)} ambiguous"
+                        f"unphased/partial/mmpS5-only LoF leaves {', '.join(ambiguous)} ambiguous"
                     )
         return EpistasisOutcome(
             status=status, audit_note=note, raw_rv0678_preserved=True,
-            overridden_drugs=overridden, ambiguous_drugs=ambiguous,
+            overridden_drugs=overridden, ambiguous_drugs=ambiguous, warnings=epi_warns,
         )
 
     if not rv0678_r and not rv_has_deletion:
@@ -334,7 +302,7 @@ def resolve_bdq_cfz_epistasis(
             raw_rv0678_preserved=True,
         )
 
-    decision, note = _evaluate_suppressor_override(
+    decision, note, epi_warns = evaluate_suppressor_override(
         rv0678_r, suppressor_lofs, has_complete_del, has_partial_del,
         rv_has_deletion, suppressor_genes_hit, epi_thresh,
     )
@@ -348,13 +316,20 @@ def resolve_bdq_cfz_epistasis(
             )
             else "RESISTANT_INTERIM"
         )
-        return EpistasisOutcome(status=best, audit_note=note, raw_rv0678_preserved=True)
+        return EpistasisOutcome(
+            status=best, audit_note=note, raw_rv0678_preserved=True, warnings=epi_warns
+        )
     if decision == "OVERRIDE":
         return EpistasisOutcome(
             status="EPISTATICALLY_SUSCEPTIBLE", audit_note=note,
-            raw_rv0678_preserved=True, overridden_drugs=affected_drugs,
+            raw_rv0678_preserved=True, overridden_drugs=affected_drugs, warnings=epi_warns,
+        )
+    if decision == "PUTATIVE_MMPS5":
+        return EpistasisOutcome(
+            status="EPISTASIS_PUTATIVE_MMPS5_CONFIRM_PDST", audit_note=note,
+            raw_rv0678_preserved=True, ambiguous_drugs=affected_drugs, warnings=epi_warns,
         )
     return EpistasisOutcome(
         status="EPISTASIS_AMBIGUOUS_HETEROGENEOUS", audit_note=note,
-        raw_rv0678_preserved=True, ambiguous_drugs=affected_drugs,
+        raw_rv0678_preserved=True, ambiguous_drugs=affected_drugs, warnings=epi_warns,
     )
