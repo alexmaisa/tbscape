@@ -14,6 +14,8 @@ import json
 import re
 import shutil
 import sys
+import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -32,6 +34,10 @@ REFSEQ_FNA_URL = (
     "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/"
     "GCF_000195955.2_ASM19595v2/GCF_000195955.2_ASM19595v2_genomic.fna.gz"
 )
+REFSEQ_EXPECTED_SHA256: dict[str, str] = {
+    "NC_000962.3.gff.gz": "fbd1a13d212e1d042059de7e44dfe5d7dbd96bcc71a53f2e5040ea0e50a4a2ed",
+    "NC_000962.3.fna.gz": "35911742cea55cd556d54948f56e3efa757e40d44e18ebc8742cacc59b2a976e",
+}
 
 CANONICAL_CHROM = "NC_000962.3"
 
@@ -180,12 +186,46 @@ def open_text(path: Path):
     return path.open("rt", encoding="utf-8")
 
 
-def download_if_missing(url: str, dest: Path) -> Path:
+def download_if_missing(
+    url: str,
+    dest: Path,
+    expected_sha256: str | None = None,
+    timeout: int = 60,
+) -> Path:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https":
+        raise ValueError(f"Refusing non-HTTPS download URL: {url!r}")
     if dest.exists():
+        if expected_sha256 is not None:
+            actual = sha256_file(dest)
+            if actual != expected_sha256:
+                raise ValueError(
+                    f"SHA-256 mismatch for cached {dest.name}: "
+                    f"expected {expected_sha256}, got {actual}"
+                )
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"Downloading {url} -> {dest}")
-    urllib.request.urlretrieve(url, dest)
+    tmp_path: Path | None = None
+    try:
+        with (
+            urllib.request.urlopen(url, timeout=timeout) as response,  # noqa: S310
+            tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as tmp,
+        ):
+            tmp_path = Path(tmp.name)
+            shutil.copyfileobj(response, tmp)
+        if expected_sha256 is not None:
+            actual = sha256_file(tmp_path)
+            if actual != expected_sha256:
+                raise ValueError(
+                    f"SHA-256 mismatch for downloaded {dest.name}: "
+                    f"expected {expected_sha256}, got {actual}"
+                )
+        tmp_path.replace(dest)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return dest
 
 
@@ -336,10 +376,14 @@ def main() -> int:
 
     RULES_DIR.mkdir(parents=True, exist_ok=True)
     gff_path = args.gff3 or download_if_missing(
-        REFSEQ_GFF_URL, DEFAULT_CACHE_DIR / "NC_000962.3.gff.gz"
+        REFSEQ_GFF_URL,
+        DEFAULT_CACHE_DIR / "NC_000962.3.gff.gz",
+        expected_sha256=REFSEQ_EXPECTED_SHA256["NC_000962.3.gff.gz"],
     )
     fna_path = args.fasta or download_if_missing(
-        REFSEQ_FNA_URL, DEFAULT_CACHE_DIR / "NC_000962.3.fna.gz"
+        REFSEQ_FNA_URL,
+        DEFAULT_CACHE_DIR / "NC_000962.3.fna.gz",
+        expected_sha256=REFSEQ_EXPECTED_SHA256["NC_000962.3.fna.gz"],
     )
 
     gene_records, merged_masks = parse_refseq_gff3(gff_path)
