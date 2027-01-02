@@ -10,7 +10,7 @@ authors:
     orcid: 'https://orcid.org/0000-0001-5422-1499'
     affiliation: >-
       Department of Medicine, Faculty of Medicine, Universitas Negeri Padang,
-      Padang, Indonesia
+      Bukittinggi, Indonesia
 repository-code: 'https://github.com/alexmaisa/tbscape'
 abstract: >-
   TBScape is a deterministic, offline Python command-line tool and library for
