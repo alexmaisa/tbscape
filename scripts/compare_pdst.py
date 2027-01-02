@@ -3,7 +3,7 @@
 
 Offline, stdlib-only utility (when given --tbscape-csv or --tbscape-json-dir) computing
 TP/TN/FP/FN, sensitivity, specificity (with Wilson 95% CIs), PPV, NPV, percent agreement,
-and Cohen's kappa per drug class. Can also audit a raw input directory via tbscape.
+Cohen's kappa, and ambiguity/minor-hetero sensitivity analyses per drug.
 """
 
 from __future__ import annotations
@@ -19,7 +19,9 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from _pdst_metrics import (  # noqa: E402
+    AMBIGUOUS_STATUSES,
     AMBIGUOUS_TBSCAPE,
+    MINOR_RESISTANCE_TBSCAPE,
     NEGATIVE_PDST,
     POSITIVE_PDST,
     RESISTANT_TBSCAPE,
@@ -30,12 +32,15 @@ from _pdst_metrics import (  # noqa: E402
     normalize_drug_name,
     parse_pdst_label,
     read_table,
+    read_text_bounded_safe,
     sanitize_csv_cell,
     wilson_ci95,
 )
 
 __all__ = [
+    "AMBIGUOUS_STATUSES",
     "AMBIGUOUS_TBSCAPE",
+    "MINOR_RESISTANCE_TBSCAPE",
     "NEGATIVE_PDST",
     "POSITIVE_PDST",
     "RESISTANT_TBSCAPE",
@@ -53,37 +58,59 @@ __all__ = [
 ]
 
 _export_eval_rows_csv = export_eval_rows_csv
+_CALL_RANK = {
+    "RESISTANT": 5,
+    "RESISTANT_INTERIM": 4,
+    "RESISTANT_MINOR_HETERO": 3,
+    "RESISTANT_INTERIM_MINOR_HETERO": 2,
+}
 
 
-def _parse_tbscape_drug_call(row: dict[str, str], drug: str) -> int | str | None:
-    """Derive binary resistance or AMBIGUOUS_TBSCAPE from an eval or master CSV row."""
+def _parse_tbscape_drug_call(row: dict[str, str], drug: str) -> tuple[int | str | None, bool]:
+    """Return (call, is_minor_only) from an eval or master CSV row."""
     canonical = normalize_drug_name(drug)
     for col in (f"drug_{canonical}", f"drug_{drug}"):
         if col in row and row[col].strip():
             val = row[col].strip().upper()
-            if val == AMBIGUOUS_TBSCAPE:
-                return AMBIGUOUS_TBSCAPE
+            if val in AMBIGUOUS_STATUSES:
+                return val, False
+            if val in MINOR_RESISTANCE_TBSCAPE:
+                return 1, True
             if val in RESISTANT_TBSCAPE or val in ("1", "R"):
-                return 1
+                return 1, False
             if val in SUSCEPTIBLE_TBSCAPE:
-                return 0
+                return 0, False
     if canonical == "bedaquiline":
         epi = row.get("bdq_epistasis_status", "").strip().upper()
-        if epi == AMBIGUOUS_TBSCAPE:
-            return AMBIGUOUS_TBSCAPE
+        if epi in AMBIGUOUS_STATUSES:
+            return epi, False
         if epi in RESISTANT_TBSCAPE:
-            return 1
+            return 1, epi in MINOR_RESISTANCE_TBSCAPE
         if epi == "EPISTATICALLY_SUSCEPTIBLE":
-            return 0
-        # Avoid unsafe NO_RV0678_RESISTANCE -> 0 inference when non-Rv0678 BDQ signals exist.
+            return 0, False
         if epi == "NO_RV0678_RESISTANCE":
             bpalm_var = row.get("bpalm_gene_variant", "").strip()
             if bpalm_var and bpalm_var.upper() != "WT":
-                return None
+                return None, False
             if row.get("bpalm_xdr_blind_spot_flag", "").strip() == "1":
-                return None
-            return 0
-    return None
+                return None, False
+            return 0, False
+    return None, False
+
+
+def _extract_effective_call(drug_calls: dict[str, Any], canonical: str) -> str:
+    raw_call = drug_calls.get(canonical)
+    if raw_call is not None:
+        return str(raw_call)
+    if canonical == "fluoroquinolones":
+        sub = [
+            str(drug_calls[d])
+            for d in ("levofloxacin", "moxifloxacin")
+            if drug_calls.get(d) is not None
+        ]
+        if sub:
+            return max(sub, key=lambda c: _CALL_RANK.get(c, 0))
+    return "SUSCEPTIBLE"
 
 
 def audit_dict_to_eval_row(audit: dict[str, Any], drugs: list[str]) -> dict[str, str]:
@@ -100,23 +127,15 @@ def audit_dict_to_eval_row(audit: dict[str, Any], drugs: list[str]) -> dict[str,
     }
     for drug in drugs:
         canonical = normalize_drug_name(drug)
-        raw_call = drug_calls.get(canonical)
-        if raw_call in RESISTANT_TBSCAPE:
-            row[f"drug_{canonical}"] = str(raw_call)
-        elif raw_call == AMBIGUOUS_TBSCAPE:
-            row[f"drug_{canonical}"] = AMBIGUOUS_TBSCAPE
-        elif raw_call is None:
-            row[f"drug_{canonical}"] = "SUSCEPTIBLE"
-        else:
-            row[f"drug_{canonical}"] = str(raw_call)
+        row[f"drug_{canonical}"] = _extract_effective_call(drug_calls, canonical)
     return row
 
 
 def load_tbscape_json_dir(json_dir: Path, drugs: list[str]) -> list[dict[str, str]]:
-    """Load pre-generated TBScape audit JSON files from a directory."""
+    """Load pre-generated TBScape audit JSON files from a directory (bounded read)."""
     rows: list[dict[str, str]] = []
     for path in sorted(p for p in json_dir.glob("*.json") if p.is_file()):
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(read_text_bounded_safe(path))
         rows.append(audit_dict_to_eval_row(payload, drugs))
     rows.sort(key=lambda item: item["accession_id"])
     return rows
@@ -129,6 +148,7 @@ def run_tbscape_input_dir(
     mosdepth_dir: Path | None = None,
     vcf_dir: Path | None = None,
     rules_dir: Path | None = None,
+    allow_degraded_region_bed: bool = False,
 ) -> list[dict[str, str]]:
     """Run TBScape directly on a directory of raw input files and extract drug calls."""
     from tbscape.engine import audit_sample_model
@@ -174,6 +194,7 @@ def run_tbscape_input_dir(
                 low_depth_ratio=float(del_cfg["low_depth_ratio"]),
                 complete_cds_fraction=float(del_cfg["complete_deletion_cds_fraction"]),
                 rules=bundle,
+                allow_degraded_region_bed=allow_degraded_region_bed,
             )
         audit = audit_sample_model(sample, rules=bundle)
         rows.append(audit_dict_to_eval_row(audit, drugs))
@@ -202,7 +223,7 @@ def evaluate_pdst(
     id_col: str = "accession_id",
     exclude_fail_qc: bool = True,
 ) -> dict[str, Any]:
-    """Match TBScape predictions with phenotypic DST rows and score each drug."""
+    """Match TBScape predictions with pDST rows and emit sensitivity analyses."""
     tb_by_id = {row[id_col]: row for row in tbscape_rows if row.get(id_col)}
     pdst_by_id = {row[id_col]: row for row in pdst_rows if row.get(id_col)}
     shared_ids = sorted(set(tb_by_id) & set(pdst_by_id))
@@ -216,6 +237,9 @@ def evaluate_pdst(
     per_drug: dict[str, Any] = {}
     for drug in canonical_drugs:
         pairs: list[tuple[int, int]] = []
+        pairs_amb_r: list[tuple[int, int]] = []
+        pairs_amb_s: list[tuple[int, int]] = []
+        pairs_no_minor: list[tuple[int, int]] = []
         discordant: list[dict[str, Any]] = []
         ambiguous_excluded: list[str] = []
         for sample_id in shared_ids:
@@ -223,15 +247,21 @@ def evaluate_pdst(
             if exclude_fail_qc and _is_excluded_qc(tb_row):
                 continue
             truth = parse_pdst_label(_find_pdst_value(pdst_by_id[sample_id], drug))
-            pred = _parse_tbscape_drug_call(tb_row, drug)
+            pred, is_minor = _parse_tbscape_drug_call(tb_row, drug)
             if truth is None or pred is None:
                 continue
-            if pred == AMBIGUOUS_TBSCAPE:
+            if isinstance(pred, str) and pred in AMBIGUOUS_STATUSES:
                 ambiguous_excluded.append(sample_id)
+                pairs_amb_r.append((1, truth))
+                pairs_amb_s.append((0, truth))
                 continue
             if not isinstance(pred, int):
                 continue
             pairs.append((pred, truth))
+            pairs_amb_r.append((pred, truth))
+            pairs_amb_s.append((pred, truth))
+            if not is_minor:
+                pairs_no_minor.append((pred, truth))
             if pred != truth:
                 discordant.append({"accession_id": sample_id, "pred": pred, "truth": truth})
         per_drug[drug] = {
@@ -239,6 +269,13 @@ def evaluate_pdst(
             "discordant": discordant,
             "metrics": compute_diagnostic_metrics(pairs),
             "n_ambiguous_excluded": len(ambiguous_excluded),
+            "sensitivity_analysis_ambiguous_as_resistant": compute_diagnostic_metrics(pairs_amb_r),
+            "sensitivity_analysis_ambiguous_as_susceptible": compute_diagnostic_metrics(
+                pairs_amb_s
+            ),
+            "sensitivity_analysis_excluding_minor_hetero": compute_diagnostic_metrics(
+                pairs_no_minor
+            ),
         }
 
     return {"exclude_fail_qc": exclude_fail_qc, "n_shared": len(shared_ids), "per_drug": per_drug}
@@ -262,6 +299,7 @@ def main() -> int:
     parser.add_argument("--mosdepth-dir", type=Path, default=None)
     parser.add_argument("--vcf-dir", type=Path, default=None)
     parser.add_argument("--rules-dir", type=Path, default=None)
+    parser.add_argument("--allow-degraded-region-bed", action="store_true")
     parser.add_argument("--pdst-table", type=Path, required=True)
     parser.add_argument(
         "--drugs",
@@ -293,6 +331,7 @@ def main() -> int:
             mosdepth_dir=args.mosdepth_dir,
             vcf_dir=args.vcf_dir,
             rules_dir=args.rules_dir,
+            allow_degraded_region_bed=args.allow_degraded_region_bed,
         )
 
     if args.export_drug_calls_csv is not None:

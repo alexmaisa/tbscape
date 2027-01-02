@@ -135,14 +135,32 @@ def main() -> None:
     rows = [audit_to_master_row(audit, rules=bundle) for audit in audits]
     rows.sort(key=lambda r: str(r["accession_id"]))
 
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3, c4, c5, c6 = st.columns(6)
     c1.metric("Samples audited", len(audits))
     c2.metric("QC PASS", sum(1 for a in audits if a["qc_status"] == "PASS"))
     c3.metric("Xpert escape flag", sum(1 for a in audits if a["xpert_escape_flag"] == 1))
     c4.metric(
-        "BPaLM blind-spot (G1/2/LoF)",
+        "Probe dropout flag",
+        sum(1 for a in audits if a.get("xpert_probe_dropout_flag", 0) == 1),
+    )
+    c5.metric(
+        "BPaLM blind-spot",
         sum(1 for a in audits if a["bpalm_xdr_blind_spot_flag"] == 1),
     )
+    c6.metric(
+        "DR profile ambiguous",
+        sum(1 for a in audits if a.get("dr_profile_ambiguity_flags")),
+    )
+    degraded = sum(
+        1
+        for a in audits
+        if a.get("deletion_audit_status") != "FULL_PER_BASE"
+    )
+    if degraded:
+        st.warning(
+            f"{degraded} sample(s) do not have FULL_PER_BASE deletion auditing "
+            "(inspect deletion_audit_status in the table below)."
+        )
 
     st.subheader("Cohort Audit Summary")
     st.dataframe(rows, use_container_width=True)

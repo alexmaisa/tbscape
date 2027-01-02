@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import csv
+import io
 import math
 import re
 from pathlib import Path
 from typing import Any
 
+MAX_TABLE_BYTES = 50 * 1024 * 1024
 POSITIVE_PDST = {"r", "resistant", "1", "true", "yes"}
 NEGATIVE_PDST = {"s", "susceptible", "sensitive", "0", "false", "no"}
-RESISTANT_TBSCAPE = {"RESISTANT", "RESISTANT_INTERIM"}
+MINOR_RESISTANCE_TBSCAPE = {"RESISTANT_MINOR_HETERO", "RESISTANT_INTERIM_MINOR_HETERO"}
+RESISTANT_TBSCAPE = {"RESISTANT", "RESISTANT_INTERIM"} | MINOR_RESISTANCE_TBSCAPE
 AMBIGUOUS_TBSCAPE = "EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
+AMBIGUOUS_STATUSES = {
+    AMBIGUOUS_TBSCAPE,
+    "EPISTASIS_PUTATIVE_MMPS5_CONFIRM_PDST",
+}
 SUSCEPTIBLE_TBSCAPE = {
     "SUSCEPTIBLE",
     "SUSCEPTIBLE_BENIGN",
@@ -29,14 +36,16 @@ _DRUG_ALIASES: dict[str, str] = {
     "bdq": "bedaquiline", "bedaquiline": "bedaquiline",
     "cap": "capreomycin", "capreomycin": "capreomycin",
     "cfz": "clofazimine", "clofazimine": "clofazimine",
+    "cip": "ciprofloxacin", "ciprofloxacin": "ciprofloxacin",
     "cs": "cycloserine", "cycloserine": "cycloserine",
     "dlm": "delamanid", "delamanid": "delamanid",
     "emb": "ethambutol", "ethambutol": "ethambutol",
     "eth": "ethionamide", "eto": "ethionamide", "ethionamide": "ethionamide",
     "fq": "fluoroquinolones", "fluoroquinolone": "fluoroquinolones",
-    "fluoroquinolones": "fluoroquinolones", "levofloxacin": "fluoroquinolones",
-    "lfx": "fluoroquinolones", "mfx": "fluoroquinolones", "moxifloxacin": "fluoroquinolones",
-    "ofloxacin": "fluoroquinolones", "ofx": "fluoroquinolones",
+    "fluoroquinolones": "fluoroquinolones",
+    "levofloxacin": "levofloxacin", "lfx": "levofloxacin",
+    "mfx": "moxifloxacin", "moxifloxacin": "moxifloxacin",
+    "ofloxacin": "ofloxacin", "ofx": "ofloxacin",
     "inh": "isoniazid", "isoniazid": "isoniazid",
     "kan": "kanamycin", "kanamycin": "kanamycin",
     "linezolid": "linezolid", "lzd": "linezolid",
@@ -49,6 +58,19 @@ _DRUG_ALIASES: dict[str, str] = {
 
 _FORMULA_PREFIXES = ("=", "+", "@", "\t", "\r")
 _NUMERIC_LITERAL_RE = re.compile(r"^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$")
+
+
+def read_text_bounded_safe(path: Path, max_bytes: int = MAX_TABLE_BYTES) -> str:
+    """Read UTF-8 text bounded by size, delegating to tbscape.security when available."""
+    try:
+        from tbscape.security import read_text_bounded
+
+        return read_text_bounded(path, max_bytes=max_bytes)
+    except ImportError:
+        raw = path.read_bytes()
+        if len(raw) > max_bytes:
+            raise ValueError(f"File exceeds {max_bytes} byte limit: {path}") from None
+        return raw.decode("utf-8")
 
 
 def normalize_drug_name(name: str) -> str:
@@ -116,11 +138,11 @@ def compute_diagnostic_metrics(pairs: list[tuple[int, int]]) -> dict[str, Any]:
 
 def read_table(path: Path) -> list[dict[str, str]]:
     delim = "\t" if path.suffix.lower() in (".tsv", ".txt") else ","
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        return [
-            {k.strip(): (v or "").strip() for k, v in row.items()}
-            for row in csv.DictReader(handle, delimiter=delim)
-        ]
+    text = read_text_bounded_safe(path, max_bytes=MAX_TABLE_BYTES)
+    return [
+        {k.strip(): (v or "").strip() for k, v in row.items()}
+        for row in csv.DictReader(io.StringIO(text), delimiter=delim)
+    ]
 
 
 def sanitize_csv_cell(value: str) -> str:
