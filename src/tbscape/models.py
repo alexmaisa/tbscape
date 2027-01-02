@@ -113,7 +113,7 @@ class CoverageProfileInput(BaseModel):
 class SampleMetadata(BaseModel):
     """Optional epidemiological metadata carried through to cohort CSV exports."""
 
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", allow_inf_nan=False)
 
     accession_id: str | None = None
     bioproject_id: str | None = None

@@ -24,13 +24,29 @@ from tbscape.security import sanitize_filename_stem
 from tbscape.tbprofiler_txt import parse_tbprofiler_txt
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MiB per uploaded file
+MAX_TOTAL_UPLOAD_BYTES = 250 * 1024 * 1024  # 250 MiB aggregate batch ceiling
 MAX_UPLOAD_FILES = 200
-_ALLOWED_SUFFIXES = {".json", ".txt", ".vcf"}
+_ALLOWED_SUFFIXES = {".json", ".txt", ".vcf", ".vcf.gz"}
 
 
 def _safe_suffix(filename: str) -> str:
-    suffix = Path(filename).suffix.lower()
+    lower = Path(filename).name.lower()
+    if lower.endswith(".vcf.gz"):
+        return ".vcf.gz"
+    suffix = Path(lower).suffix
     return suffix if suffix in _ALLOWED_SUFFIXES else ".tmp"
+
+
+def _deduplicate_sample_id(base_id: str, seen: set[str]) -> str:
+    if base_id not in seen:
+        seen.add(base_id)
+        return base_id
+    idx = 2
+    while f"{base_id}_{idx}" in seen:
+        idx += 1
+    unique = f"{base_id}_{idx}"
+    seen.add(unique)
+    return unique
 
 
 def _parse_uploaded(filename: str, content: bytes, fmt: str):
@@ -50,7 +66,7 @@ def _parse_uploaded(filename: str, content: bytes, fmt: str):
         if fmt == "vcf":
             return parse_vcf_file(tmp_path)
         return parse_tbscape_json(tmp_path)
-    except InputParseError as exc:
+    except (InputParseError, OSError, ValueError) as exc:
         # Scrub temporary host filesystem path from UI-facing error messages.
         cleaned = str(exc).replace(str(tmp_path), Path(filename).name)
         raise InputParseError(cleaned) from exc
@@ -89,15 +105,25 @@ def main() -> None:
 
     audits = []
     errors = []
+    seen_ids: set[str] = set()
+    total_bytes = 0
     for item in uploaded:
         safe_name = Path(item.name).name
-        safe_id = sanitize_filename_stem(safe_name)
+        content = item.getvalue()
+        total_bytes += len(content)
+        if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            st.error(
+                "Batch exceeds maximum aggregate upload size "
+                f"({MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)} MiB)."
+            )
+            return
+        safe_id = _deduplicate_sample_id(sanitize_filename_stem(safe_name), seen_ids)
         try:
-            sample = _parse_uploaded(safe_name, item.getvalue(), fmt)
+            sample = _parse_uploaded(safe_name, content, fmt)
             sample = sample.model_copy(update={"sample_id": safe_id})
             sample.metadata.accession_id = safe_id
             audits.append(audit_sample_model(sample, rules=bundle))
-        except InputParseError as exc:
+        except (InputParseError, OSError, ValueError) as exc:
             errors.append(f"{safe_name}: {exc}")
 
     for msg in errors:

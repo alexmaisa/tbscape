@@ -10,16 +10,19 @@ from typing import Any
 from pydantic import ValidationError
 
 from tbscape.models import RawVariantInput, SampleAuditInput, SampleMetadata, SampleQCInput
-from tbscape.security import MAX_TEXT_BYTES, read_text_bounded, validate_sample_id
+from tbscape.security import (
+    MAX_TEXT_BYTES,
+    InputParseError,
+    read_text_bounded,
+    validate_sample_id,
+)
 from tbscape.vcf_enricher import (
     extract_vcf_record_metrics,
     parse_vcf_format,
     parse_vcf_info,
 )
 
-
-class InputParseError(ValueError):
-    """Raised when an input file is corrupt or unparseable (CLI exit code 4)."""
+__all__ = ["InputParseError"]
 
 
 def _opt_float(value: Any) -> float | None:

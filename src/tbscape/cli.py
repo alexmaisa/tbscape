@@ -26,6 +26,7 @@ from tbscape.rules_loader import (
     load_rules_bundle,
     verify_rules_manifest,
 )
+from tbscape.security import is_finite_float
 from tbscape.tbprofiler_txt import parse_tbprofiler_txt
 from tbscape.vcf_enricher import attach_vcf_quality_to_sample, find_companion_vcf
 
@@ -118,6 +119,10 @@ def audit(
         float | None,
         typer.Option("--ultra-lod", help="Optional sensitivity override for Xpert Ultra VAF LoD."),
     ] = None,
+    xdr_lod: Annotated[
+        float | None,
+        typer.Option("--xdr-lod", help="Optional sensitivity override for Xpert XDR VAF LoD."),
+    ] = None,
     companion_vcf: Annotated[
         Path | None,
         typer.Option(
@@ -133,6 +138,10 @@ def audit(
     if companion_vcf is not None and not companion_vcf.is_file():
         typer.echo(f"Companion VCF not found: {companion_vcf}", err=True)
         raise typer.Exit(code=2)
+    for flag_name, val in (("--ultra-lod", ultra_lod), ("--xdr-lod", xdr_lod)):
+        if val is not None and (not is_finite_float(val) or not (0.0 <= val <= 1.0)):
+            typer.echo(f"{flag_name} must be a finite value between 0.0 and 1.0.", err=True)
+            raise typer.Exit(code=2)
 
     try:
         bundle = load_rules_bundle(rules_dir)
@@ -148,8 +157,14 @@ def audit(
         typer.echo(f"Failed to parse input: {exc}", err=True)
         raise typer.Exit(code=4) from exc
 
-    lod_overrides = {"xpert_mtb_rif_ultra": ultra_lod} if ultra_lod is not None else None
-    result = audit_sample_model(sample, rules=bundle, lod_overrides=lod_overrides)
+    lod_overrides: dict[str, float] = {}
+    if ultra_lod is not None:
+        lod_overrides["xpert_mtb_rif_ultra"] = ultra_lod
+    if xdr_lod is not None:
+        lod_overrides["xpert_mtb_xdr"] = xdr_lod
+    result = audit_sample_model(
+        sample, rules=bundle, lod_overrides=lod_overrides or None
+    )
     rendered = dumps_deterministic(result)
 
     if output_path is not None:
