@@ -104,9 +104,9 @@ def test_parse_tbprofiler_txt_and_audit(tmp_path: Path) -> None:
     assert result["drug_calls"]["rifampicin_variants"] == ["p.Ser450Leu"]
     assert result["compensatory"]["rpoC"][0]["tier"] == "TIER_1_CONFIRMED_COMPENSATORY"
     assert result["compensatory"]["rpoA"][0]["tier"] == "EXCLUDED_NEUTRAL_LINEAGE_MARKER"
-    assert result["diagnostics"]["xpert_mtb_xdr"]["fluoroquinolones"] == (
-        "ESCAPE_LOW_VAF_HETERORESISTANCE"
-    )
+    # Minor FQ candidate lacking ad_alt/mean_bq/mean_mq/strand is fail-closed non-callable.
+    assert "MINOR_HETERORESISTANCE_NOT_CALLED_MISSING_VCF_METRICS" in result["warnings"]
+    assert result["diagnostics"]["xpert_mtb_xdr"]["fluoroquinolones"] == "CONCORDANT_SUSCEPTIBLE"
     assert result["diagnostics"]["xpert_mtb_xdr"]["isoniazid"] == "ESCAPE_OFF_TARGET_VARIANT"
     assert result["xpert_escape_flag"] == 1
 

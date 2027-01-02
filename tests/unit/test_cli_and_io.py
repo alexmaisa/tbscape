@@ -119,7 +119,7 @@ def test_cli_audit_tbprofiler_and_vcf_formats(tmp_path: Path) -> None:
     assert res_tbp.exit_code == 0
     parsed = json.loads(res_tbp.stdout)
     assert "INPUT_CHROMOSOME_ALIAS_NORMALIZED" in parsed["warnings"]
-    assert parsed["dr_profile"] == "Mono-R"
+    assert parsed["dr_profile"] == "RR-TB"
 
     vcf_path = tmp_path / "srr002.vcf"
     vcf_path.write_text(
@@ -272,6 +272,7 @@ def test_sliding_window_depth_and_qc_edge_cases() -> None:
         dp=80,
         ad_alt=8,
         mean_bq=30.0,
+        mean_mq=60.0,
         strand_fwd_alt=8,
         strand_rev_alt=0,
         who_group=1,

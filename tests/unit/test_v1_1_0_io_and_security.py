@@ -76,7 +76,11 @@ def test_coverage_contig_filter_tail_window_regions_gz_and_probe_scope(tmp_path:
     sample = SampleAuditInput(
         sample_id="REG1", qc=SampleQCInput(median_depth=50.0, breadth_10x_pct=99.0)
     )
-    attached = attach_mosdepth_to_sample(sample, reg_dir, rules=rules)
+    with pytest.raises(InputParseError):
+        attach_mosdepth_to_sample(sample, reg_dir, rules=rules)
+    attached = attach_mosdepth_to_sample(
+        sample, reg_dir, rules=rules, allow_degraded_region_bed=True
+    )
     assert len(attached.coverage_profiles) == 1
     assert "PARTIAL_DELETION_AUDIT_LIMITED_REGION_BED" in attached.sample_warnings
 
@@ -206,7 +210,7 @@ def test_security_control_chars_bounded_read_csv_ws_rules_symlink_and_comparator
     assert pdst._parse_tbscape_drug_call(
         {"bdq_epistasis_status": "NO_RV0678_RESISTANCE", "bpalm_gene_variant": "pepQ:p.Ala1Val"},
         "bedaquiline",
-    ) is None
+    )[0] is None
 
     # compare_mtbgt does not classify "negative" (susceptible) as escape
     mtbgt = _load("cmp_mtbgt_v11", REPO_ROOT / "scripts" / "compare_mtbgt.py")

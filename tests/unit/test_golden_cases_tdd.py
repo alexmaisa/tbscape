@@ -77,9 +77,8 @@ def test_gc05_rpob_f433f_group5_neutral_probe_shift() -> None:
     assert result["diagnostics"]["xpert_mtb_rif_classic"]["rifampicin"] == (
         "FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT"
     )
-    assert result["diagnostics"]["xpert_mtb_rif_ultra"]["rifampicin"] == (
-        "FALSE_POSITIVE_NEUTRAL_PROBE_SHIFT"
-    )
+    assert result["diagnostics"]["xpert_mtb_rif_ultra"]["rifampicin"] == "CONCORDANT_SUSCEPTIBLE"
+    assert "ULTRA_TM_SILENT_VARIANT_EXCLUDED" in result["warnings"]
     assert result["xpert_escape_flag"] == 0
 
 
@@ -129,14 +128,20 @@ def test_gc09_katg_complete_deletion_triggers_lof_and_escape() -> None:
     assert result["deletions"]["katG"]["classification"] == "COMPLETE_GENE_DELETION"
     assert result["deletions"]["katG"]["confidence"] == "HIGH_CONFIDENCE"
     assert result["primary_call"] == "RESISTANT_INTERIM"
-    assert result["diagnostics"]["xpert_mtb_xdr"]["isoniazid"] == "ESCAPE_LARGE_DELETION"
+    assert result["diagnostics"]["xpert_mtb_xdr"]["isoniazid"] == (
+        "PROBE_DROPOUT_INDETERMINATE_DELETION"
+    )
+    assert result["xpert_probe_dropout_flag"] == 1
+    assert result["xpert_escape_flag"] == 0
 
 
 def test_gc10_katg_partial_deletion_sparing_s315_escapes_xdr() -> None:
     case = _load_case("GC10")
     result = _audit_case(case)
     assert result["deletions"]["katG"]["classification"] == "PARTIAL_LARGE_DELETION"
-    assert result["diagnostics"]["xpert_mtb_xdr"]["isoniazid"] == "ESCAPE_LARGE_DELETION"
+    assert result["diagnostics"]["xpert_mtb_xdr"]["isoniazid"] == (
+        "ESCAPE_LARGE_DELETION_WILDTYPE_FN"
+    )
     assert result["xpert_escape_flag"] == 1
 
 

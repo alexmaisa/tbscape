@@ -114,9 +114,11 @@ def test_pigeonhole_epistasis_partial_mmpl5_atpe_ambiguous_and_mmps5_note() -> N
         },
         rules=rules,
     )
-    assert clonal["bdq_epistasis_status"] == "EPISTATICALLY_SUSCEPTIBLE"
-    assert clonal["primary_call"] == "EPISTATICALLY_SUSCEPTIBLE"
-    assert "mmpS5-only LoF" in clonal["bdq_epistasis_note"]
+    # 0.86/0.86 mmpS5-only fails stricter Wilson 1-sided 95% clonality -> AMBIGUOUS
+    assert clonal["bdq_epistasis_status"] == "EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
+    assert clonal["primary_call"] == "EPISTASIS_AMBIGUOUS_HETEROGENEOUS"
+    assert "BDQ_EPISTASIS_AMBIGUOUS" in clonal["dr_profile_ambiguity_flags"]
+    assert "insufficient binomial depth" in clonal["bdq_epistasis_note"]
 
     # Partial mmpL5 deletion -> AMBIGUOUS
     part = audit_sample_dict(
@@ -271,7 +273,8 @@ def test_major_min_dp_10_noise_warning_rpoa_exclusion_and_indel_overlap() -> Non
                 {
                     "chrom": "NC_000962.3", "pos": 761277, "gene": "rpoB",
                     "who_hgvs": "p.Ile491Phe", "vaf": 0.05, "dp": 100, "ad_alt": 5,
-                    "mean_bq": 10.0, "who_group": 1,
+                    "mean_bq": 10.0, "mean_mq": 60.0,
+                    "strand_fwd_alt": 2, "strand_rev_alt": 3, "who_group": 1,
                 },
                 {
                     "chrom": "NC_000962.3", "pos": 765000, "gene": "rpoC",
@@ -320,9 +323,11 @@ def test_consequences_cum_warnings_canonical_codon_and_hgvs_pos() -> None:
             "qc": QC_PASS,
             "variants": [
                 {"chrom": "NC_000962.3", "pos": 761155, "gene": "rpoB", "who_hgvs": "p.Ser450Leu",
-                 "vaf": 0.12, "dp": 100, "ad_alt": 12, "who_group": 1},
+                 "vaf": 0.12, "dp": 100, "ad_alt": 12, "mean_bq": 30.0, "mean_mq": 60.0,
+                 "strand_fwd_alt": 6, "strand_rev_alt": 6, "who_group": 1},
                 {"chrom": "NC_000962.3", "pos": 761155, "gene": "rpoB", "who_hgvs": "p.Ser450Trp",
-                 "vaf": 0.12, "dp": 100, "ad_alt": 12, "who_group": 1},
+                 "vaf": 0.12, "dp": 100, "ad_alt": 12, "mean_bq": 30.0, "mean_mq": 60.0,
+                 "strand_fwd_alt": 6, "strand_rev_alt": 6, "who_group": 1},
             ],
         },
         rules=rules,

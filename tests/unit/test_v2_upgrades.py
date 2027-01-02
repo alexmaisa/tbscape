@@ -134,7 +134,7 @@ def test_oxidative_damage_sample_caution_burst(tmp_path: Path) -> None:
     )
     enriched = attach_vcf_quality_to_sample(sample, vcf_path, rules=rules)
     result = audit_sample_model(enriched, rules=rules)
-    assert "OXIDATIVE_DAMAGE_SAMPLE_CAUTION" in result["warnings"]
+    assert "OXIDATIVE_DAMAGE_SAMPLE_CAUTION_UNVERIFIED_ORIENTATION" in result["warnings"]
 
 
 def test_cli_audit_and_batch_with_companion_vcf(tmp_path: Path) -> None:
