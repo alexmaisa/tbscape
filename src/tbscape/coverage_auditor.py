@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
+from pathlib import Path
 
 from tbscape.models import (
     CoverageProfileInput,
@@ -12,6 +14,94 @@ from tbscape.models import (
     SampleQCInput,
 )
 from tbscape.rules_loader import RulesBundle
+from tbscape.security import (
+    MAX_GZIP_DECOMPRESSED_BYTES,
+    InputParseError,
+    is_finite_float,
+    iter_lines_bounded,
+)
+
+DEFAULT_MTBC_CHROMS = frozenset(
+    {"NC_000962.3", "AL123456.3", "Chromosome", "gi|448814763|ref|NC_000962.3|",
+     "MT_H37RV_BSD_V1", "chr1"}
+)
+
+
+def subtract_masks(
+    start_1: int, end_1: int, masks: list[tuple[int, int]]
+) -> list[tuple[int, int]]:
+    """Subtract sorted 1-based inclusive mask intervals from [start_1, end_1]."""
+    segments: list[tuple[int, int]] = []
+    cur = start_1
+    for m_start, m_end in masks:
+        if m_end < cur:
+            continue
+        if m_start > end_1:
+            break
+        if m_start > cur:
+            segments.append((cur, m_start - 1))
+        cur = max(cur, m_end + 1)
+        if cur > end_1:
+            break
+    if cur <= end_1:
+        segments.append((cur, end_1))
+    return segments
+
+
+def compute_masked_median_depth(
+    per_base_path: Path,
+    mask_intervals: list[tuple[int, int, str]],
+    allowed_chroms: frozenset[str] | set[str] | None = None,
+) -> float | None:
+    """Compute exact weighted median depth across unmasked MTBC coordinates."""
+    chroms = allowed_chroms if allowed_chroms is not None else DEFAULT_MTBC_CHROMS
+    sorted_masks = sorted((s, e) for s, e, _ in mask_intervals)
+    hist: Counter[int] = Counter()
+    total_bases = 0
+    try:
+        for raw_line in iter_lines_bounded(per_base_path, max_bytes=MAX_GZIP_DECOMPRESSED_BYTES):
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 4:
+                raise InputParseError(f"Malformed per-base BED line in {per_base_path}: {line}")
+            if parts[0].strip() not in chroms:
+                continue
+            s1 = int(parts[1]) + 1
+            e1 = int(parts[2])
+            raw_depth = float(parts[3])
+            if not is_finite_float(raw_depth) or raw_depth < 0.0:
+                raise InputParseError(
+                    f"Invalid per-base depth in {per_base_path}: {parts[3]!r}"
+                )
+            depth = int(round(raw_depth))
+            if e1 < s1:
+                continue
+            for seg_s, seg_e in subtract_masks(s1, e1, sorted_masks):
+                length = seg_e - seg_s + 1
+                hist[depth] += length
+                total_bases += length
+    except (OSError, ValueError) as exc:
+        raise InputParseError(f"Unreadable mosdepth per-base file {per_base_path}: {exc}") from exc
+
+    if total_bases == 0:
+        return None
+    low_idx = (total_bases - 1) // 2
+    high_idx = total_bases // 2
+    cumulative = 0
+    low_val: int | None = None
+    high_val: int | None = None
+    for depth in sorted(hist):
+        cumulative += hist[depth]
+        if low_val is None and cumulative > low_idx:
+            low_val = depth
+        if high_val is None and cumulative > high_idx:
+            high_val = depth
+            break
+    if low_val is None or high_val is None:
+        return None
+    return (low_val + high_val) / 2.0
 
 
 def evaluate_sample_qc(
@@ -83,7 +173,11 @@ def summarize_per_base_depths(
     def _longest_block(predicate_values: list[bool]) -> int:
         best = 0
         run_start: int | None = None
-        for idx in range(0, max(1, n_bases - win_size + 1), step):
+        last_start = max(0, n_bases - win_size)
+        starts = list(range(0, last_start + 1, step))
+        if not starts or starts[-1] != last_start:
+            starts.append(last_start)
+        for idx in starts:
             end = min(n_bases, idx + win_size)
             window = predicate_values[idx:end]
             all_hit = bool(window) and (sum(window) / len(window)) >= 0.8
@@ -150,15 +244,21 @@ def audit_deletion_profile(
         else 0
     )
 
-    is_complete = (
-        profile.cds_bases_below_0_15_ratio_pct is not None
-        and profile.cds_bases_below_0_15_ratio_pct >= complete_pct
-    ) or (
+    low_ratio = float(cfg["low_depth_ratio"])
+    raw_fallback_ok = (
         genome_median_depth is not None
         and genome_median_depth >= pass_depth
         and profile.locus_mean_depth is not None
         and profile.locus_mean_depth < raw_cutoff
+        and (
+            profile.cds_bases_below_0_15_ratio_pct is None
+            or (profile.locus_mean_depth / genome_median_depth) < low_ratio
+        )
     )
+    is_complete = (
+        profile.cds_bases_below_0_15_ratio_pct is not None
+        and profile.cds_bases_below_0_15_ratio_pct >= complete_pct
+    ) or raw_fallback_ok
     if is_complete:
         flank_up = profile.flank_upstream_ratio
         flank_dn = profile.flank_downstream_ratio
