@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "tbscape"
-version = "1.0.0"
+version = "1.0.1"
 description = "Deterministic, offline Python CLI and library for auditing Mycobacterium tuberculosis WGS diagnostic escape, large deletions, epistasis, and compensatory mutations."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -94,7 +94,10 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = ["E", "F", "I", "UP", "B", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -4,6 +4,28 @@ All notable changes to TBScape appear in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2027-01-02
+
+### Security
+- Added `tbscape.security` helpers to reject path-traversal `sample_id` values (`CWE-22`) in
+  `parsers.py`, `vcf_enricher.py`, and `mosdepth_loader.py`.
+- Rejected non-finite floats (`NaN`, `Inf`) across Pydantic input models, parsers, and
+  `mosdepth_loader.py`, and enforced `allow_nan=False` in `engine.dumps_deterministic()`.
+- Neutralized spreadsheet formula prefixes (`CWE-1236`) across `export_master_csv()`,
+  `render_master_csv()` (used by `app/streamlit_app.py`), and `scripts/compare_pdst.py`.
+- Added plain-text (`100 MiB`) and streaming gzip (`512 MiB`) size bounds across all parsers
+  and `rules_loader.py`, upload size/count limits and temp-path scrubbing in
+  `app/streamlit_app.py`, and deterministic exit code `4` error handling in `cli.py`.
+- Hardened `Dockerfile` with pinned `uv==0.13.15` and read-only `/app` permissions for the
+  non-root runtime user.
+- Replaced `urllib.request.urlretrieve` in `scripts/build_rules.py` with an HTTPS-only
+  streaming downloader verifying pinned SHA-256 digests for RefSeq `NC_000962.3`.
+- Migrated GitHub Actions workflows to Node.js 24 native SHA-pinned actions and header-based
+  fetch authentication without persisting `GITHUB_TOKEN` in `.git/config`.
+- Enabled Ruff flake8-bandit (`S`) checks in `pyproject.toml`, replaced runtime `assert`
+  statements in `epistasis_engine.py` and `scripts/compare_pdst.py`, and added `SECURITY.md`
+  plus `.github/dependabot.yml`.
+
 ## [1.0.0] - 2027-01-02
 
 Initial public release of TBScape (`rules/` bundle `2027.01.0`, manifest SHA-256

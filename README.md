@@ -54,12 +54,12 @@ uv sync --extra ui
 ### Container (Docker, Podman, or Apptainer)
 
 ```bash
-docker build -t tbscape:1.0.0 .
-docker run --rm tbscape:1.0.0 --version
+docker build -t tbscape:1.0.1 .
+docker run --rm tbscape:1.0.1 --version
 
 # Drop-in rootless alternative:
-podman build -t tbscape:1.0.0 .
-podman run --rm tbscape:1.0.0 --version
+podman build -t tbscape:1.0.1 .
+podman run --rm tbscape:1.0.1 --version
 ```
 
 The OCI image also runs on HPC clusters via Apptainer/Singularity once built or pulled from a container registry.

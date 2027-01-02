@@ -28,6 +28,6 @@ keywords:
   - BPaLM
   - epistasis
 license: MIT
-version: 1.0.0
+version: 1.0.1
 doi: 10.5281/zenodo.25880206
 date-released: '2027-01-02'
