@@ -26,7 +26,7 @@ from tbscape.rules_loader import (
     load_rules_bundle,
     verify_rules_manifest,
 )
-from tbscape.security import is_finite_float
+from tbscape.security import is_finite_float, safe_child_path
 from tbscape.tbprofiler_txt import parse_tbprofiler_txt
 from tbscape.vcf_enricher import attach_vcf_quality_to_sample, find_companion_vcf
 
@@ -59,7 +59,11 @@ def main(
     """TBScape command-line interface."""
 
 
-def _load_input_by_format(input_path: Path, input_format: str) -> SampleAuditInput:
+def _load_input_by_format(
+    input_path: Path,
+    input_format: str,
+    include_filtered_vcf: bool = False,
+) -> SampleAuditInput:
     fmt = input_format.lower()
     if fmt == "json":
         return parse_tbscape_json(input_path)
@@ -68,7 +72,7 @@ def _load_input_by_format(input_path: Path, input_format: str) -> SampleAuditInp
     if fmt == "tbprofiler-txt":
         return parse_tbprofiler_txt(input_path)
     if fmt == "vcf":
-        return parse_vcf_file(input_path)
+        return parse_vcf_file(input_path, include_filtered_vcf=include_filtered_vcf)
     raise typer.BadParameter(f"Unsupported input format: {input_format!r}")
 
 
@@ -130,6 +134,13 @@ def audit(
             help="Optional companion VCF(.gz) to enrich variants with QUAL/BQ/MQ/strand metrics.",
         ),
     ] = None,
+    include_filtered_vcf: Annotated[
+        bool,
+        typer.Option(
+            "--include-filtered-vcf",
+            help="Bypass VCF FILTER rejection and include non-PASS records with a warning.",
+        ),
+    ] = False,
 ) -> None:
     """Run a deterministic single-sample TBScape audit."""
     if not input_path.is_file():
@@ -150,9 +161,16 @@ def audit(
         raise typer.Exit(code=3) from exc
 
     try:
-        sample = _load_input_by_format(input_path, input_format)
+        sample = _load_input_by_format(
+            input_path, input_format, include_filtered_vcf=include_filtered_vcf
+        )
         if companion_vcf is not None:
-            sample = attach_vcf_quality_to_sample(sample, companion_vcf, rules=bundle)
+            sample = attach_vcf_quality_to_sample(
+                sample,
+                companion_vcf,
+                rules=bundle,
+                include_filtered_vcf=include_filtered_vcf,
+            )
     except (InputParseError, OSError, EOFError, ValueError) as exc:
         typer.echo(f"Failed to parse input: {exc}", err=True)
         raise typer.Exit(code=4) from exc
@@ -212,6 +230,23 @@ def batch(
         Path,
         typer.Option("--rules-dir", help="Path to the checksum-locked rules directory."),
     ] = DEFAULT_RULES_DIR,
+    allow_degraded_region_bed: Annotated[
+        bool,
+        typer.Option(
+            "--allow-degraded-region-bed",
+            help=(
+                "Allow mosdepth regions.bed without per-base.bed "
+                "(marks partial deletions degraded)."
+            ),
+        ),
+    ] = False,
+    include_filtered_vcf: Annotated[
+        bool,
+        typer.Option(
+            "--include-filtered-vcf",
+            help="Bypass VCF FILTER rejection and include non-PASS records with a warning.",
+        ),
+    ] = False,
 ) -> None:
     """Audit a directory of samples and emit the deterministic master CSV cohort table."""
     if not input_dir.is_dir():
@@ -255,7 +290,14 @@ def batch(
         seen_ids: set[str] = set()
         dup_ids: set[str] = set()
         for path in files:
-            sample = _load_input_by_format(path, input_format)
+            safe_path = safe_child_path(input_dir, path.name)
+            if safe_path is None:
+                raise InputParseError(
+                    f"Batch input escapes input directory (symlink rejected): {path.name}"
+                )
+            sample = _load_input_by_format(
+                safe_path, input_format, include_filtered_vcf=include_filtered_vcf
+            )
             eff_id = sample.metadata.accession_id or sample.sample_id
             if eff_id in seen_ids:
                 dup_ids.add(eff_id)
@@ -264,7 +306,12 @@ def batch(
             if vcf_dir is not None:
                 comp_vcf = find_companion_vcf(sample.sample_id, vcf_dir)
                 if comp_vcf is not None:
-                    sample = attach_vcf_quality_to_sample(sample, comp_vcf, rules=bundle)
+                    sample = attach_vcf_quality_to_sample(
+                        sample,
+                        comp_vcf,
+                        rules=bundle,
+                        include_filtered_vcf=include_filtered_vcf,
+                    )
             if mosdepth_dir is not None:
                 sample = attach_mosdepth_to_sample(
                     sample,
@@ -272,6 +319,7 @@ def batch(
                     low_depth_ratio=float(del_cfg["low_depth_ratio"]),
                     complete_cds_fraction=float(del_cfg["complete_deletion_cds_fraction"]),
                     rules=bundle,
+                    allow_degraded_region_bed=allow_degraded_region_bed,
                 )
             cluster_tier = classify_transmission_cluster(min_dists.get(sample.sample_id), bundle)
             audits.append(

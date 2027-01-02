@@ -33,10 +33,12 @@ __all__ = [
 
 _MISSING_TOKENS = {"", ".", "na", "n/a"}
 _DRUG_ALIASES: dict[str, str] = {
-    "levofloxacin": "fluoroquinolones",
-    "moxifloxacin": "fluoroquinolones",
-    "ofloxacin": "fluoroquinolones",
-    "ciprofloxacin": "fluoroquinolones",
+    "lfx": "levofloxacin",
+    "mfx": "moxifloxacin",
+    "ofx": "ofloxacin",
+    "cip": "ciprofloxacin",
+    "fq": "fluoroquinolones",
+    "fluoroquinolone": "fluoroquinolones",
 }
 
 
@@ -184,6 +186,7 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
     qc_block: dict[str, Any] = raw_qc if isinstance(raw_qc, dict) else {}
 
     target_qc = qc_block.get("target_qc")
+    sample_warnings: list[str] = []
     breadth: float | None = None
     if isinstance(target_qc, list) and target_qc:
         pcts = [
@@ -194,8 +197,9 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
         ]
         if pcts:
             breadth = round(sum(pcts) / len(pcts), 2)
+            sample_warnings.append("BREADTH_PROXY_TARGET_GENES_ONLY")
     if breadth is None:
-        breadth = _opt_float(qc_block.get("breadth_10x_pct") or qc_block.get("pct_reads_mapped"))
+        breadth = _opt_float(qc_block.get("breadth_10x_pct"))
 
     qc = SampleQCInput(
         median_depth=_opt_float(
@@ -269,7 +273,13 @@ def parse_tbprofiler_json(path: Path) -> SampleAuditInput:
         lineage=str(payload.get("main_lineage") or payload.get("main_lin") or ""),
         sublineage=str(payload.get("sub_lineage") or payload.get("sublin") or ""),
     )
-    return SampleAuditInput(sample_id=sample_id, qc=qc, variants=variants, metadata=metadata)
+    return SampleAuditInput(
+        sample_id=sample_id,
+        qc=qc,
+        variants=variants,
+        metadata=metadata,
+        sample_warnings=sample_warnings,
+    )
 
 
 def parse_snp_dists_matrix(path: Path) -> dict[str, int]:

@@ -193,6 +193,7 @@ def parse_tbprofiler_txt(path: Path) -> SampleAuditInput:
     mean_pass_pct = (
         round(sum(coverage_pcts) / len(coverage_pcts), 2) if coverage_pcts else None
     )
+    sample_warnings = ["BREADTH_PROXY_TARGET_GENES_ONLY"] if mean_pass_pct is not None else []
     qc = SampleQCInput(
         median_depth=median_depth,
         mean_depth=None,
@@ -204,4 +205,10 @@ def parse_tbprofiler_txt(path: Path) -> SampleAuditInput:
         lineage=main_lin,
         sublineage=sublin or strain,
     )
-    return SampleAuditInput(sample_id=sample_id, qc=qc, variants=variants, metadata=metadata)
+    return SampleAuditInput(
+        sample_id=sample_id,
+        qc=qc,
+        variants=variants,
+        metadata=metadata,
+        sample_warnings=sample_warnings,
+    )

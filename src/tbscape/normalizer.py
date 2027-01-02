@@ -6,9 +6,17 @@ RulesBundle (rules/*.yaml) without hardcoded coordinates or lookup tables.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
+from tbscape._hgvs_utils import (
+    CODING_NT_RE,
+    PROTEIN_HGVS_RE,
+    PROTEIN_SHORT_RE,
+    TRANSCRIPT_RE,
+    UPSTREAM_RE,
+    normalize_legacy_operon_promoter,
+    safe_match,
+)
 from tbscape.models import NormalizedVariant, RawVariantInput
 from tbscape.rules_loader import RulesBundle
 
@@ -34,11 +42,6 @@ _GENE_STATIC_ALIASES: dict[str, str] = {
     "mabA": "fabG1",
     "gidB": "gid",
 }
-_PROTEIN_SHORT_RE = re.compile(r"^([ACDEFGHIKLMNPQRSTVWY])(\d+)([ACDEFGHIKLMNPQRSTVWY*])$")
-_PROTEIN_HGVS_RE = re.compile(r"^p\.([A-Z][a-z]{2})(\d+)([A-Z][a-z]{2}|\*|fs|=)$")
-_UPSTREAM_RE = re.compile(r"^c\.-(\d+)(?:_-?\d+)?(?:[ACGT]>[ACGT]|del|ins|dup)")
-_CODING_NT_RE = re.compile(r"^c\.(\d+)(?:_\d+)?(?:[ACGT]>[ACGT]|del|ins|dup)")
-_TRANSCRIPT_RE = re.compile(r"^n\.(\d+)(?:_\d+)?(?:[ACGT]>[ACGT]|del|ins|dup)")
 
 
 def _normalize_chrom(chrom: str, rules: RulesBundle, warnings: list[str]) -> str:
@@ -89,10 +92,12 @@ def _derive_drugs(gene: str, input_gene: str, rules: RulesBundle) -> list[str]:
 
 
 _DRUG_ALIASES: dict[str, str] = {
-    "levofloxacin": "fluoroquinolones",
-    "moxifloxacin": "fluoroquinolones",
-    "ofloxacin": "fluoroquinolones",
-    "ciprofloxacin": "fluoroquinolones",
+    "lfx": "levofloxacin",
+    "mfx": "moxifloxacin",
+    "ofx": "ofloxacin",
+    "cip": "ciprofloxacin",
+    "fq": "fluoroquinolones",
+    "fluoroquinolone": "fluoroquinolones",
 }
 
 
@@ -190,7 +195,7 @@ def _project_legacy_codon(
     min_leg, max_leg = int(bounds[0]), int(bounds[1])
     offset = int(cfg["legacy_to_canonical_offset"])
 
-    short_match = _PROTEIN_SHORT_RE.match(notation)
+    short_match = safe_match(PROTEIN_SHORT_RE, notation)
     if short_match:
         ref_aa, codon_s, alt_aa = short_match.groups()
         codon = int(codon_s)
@@ -201,9 +206,9 @@ def _project_legacy_codon(
             return f"p.{ref_aa3}{codon + offset}{_AA1_TO_AA3[alt_aa]}"
         return None
 
-    hgvs_match = _PROTEIN_HGVS_RE.match(notation)
+    hgvs_match = safe_match(PROTEIN_HGVS_RE, notation)
     if hgvs_match:
-        ref_aa3, codon_s, alt_aa3 = hgvs_match.groups()
+        ref_aa3, codon_s, _pair_aa, _pair_c, alt_aa3 = hgvs_match.groups()
         codon = int(codon_s)
         if min_leg <= codon <= max_leg and _should_shift_legacy(
             gene, ref_aa3, codon, offset, raw_pos, rules
@@ -223,7 +228,7 @@ def _infer_genomic_pos(gene: str, hgvs: str | None, rules: RulesBundle) -> int |
     g_end = int(locus["end"])
     strand = str(locus["strand"])
 
-    prot_match = _PROTEIN_HGVS_RE.match(hgvs)
+    prot_match = safe_match(PROTEIN_HGVS_RE, hgvs)
     if prot_match:
         codon = int(prot_match.group(2))
         if codon < 1:
@@ -232,13 +237,13 @@ def _infer_genomic_pos(gene: str, hgvs: str | None, rules: RulesBundle) -> int |
         pos = g_start + offset if strand == "+" else g_end - offset
         return pos if g_start <= pos <= g_end else None
 
-    up_match = _UPSTREAM_RE.match(hgvs)
+    up_match = safe_match(UPSTREAM_RE, hgvs)
     if up_match:
         dist = int(up_match.group(1))
         return g_start - dist if strand == "+" else g_end + dist
 
-    for pattern in (_CODING_NT_RE, _TRANSCRIPT_RE):
-        nt_match = pattern.match(hgvs)
+    for pattern in (CODING_NT_RE, TRANSCRIPT_RE):
+        nt_match = safe_match(pattern, hgvs)
         if nt_match:
             nt_idx = int(nt_match.group(1))
             if nt_idx < 1:
@@ -298,6 +303,12 @@ def normalize_variant(raw: RawVariantInput, rules: RulesBundle) -> NormalizedVar
             gene = str(fab_match["canonical_gene"])
             who_hgvs = str(fab_match["canonical_hgvs"])
             xpert_xdr_target = str(fab_match["xpert_xdr_target"])
+        else:
+            op_norm = normalize_legacy_operon_promoter(gene, notation, raw.pos, rules)
+            if op_norm is not None:
+                legacy_alias = notation
+                gene, who_hgvs, xpert_xdr_target = op_norm
+                warnings.append("LEGACY_INHA_PROMOTER_OFFSET_NORMALIZED")
 
     resolved_hgvs = who_hgvs or raw.input_notation
     pos = raw.pos
@@ -347,6 +358,7 @@ def normalize_variant(raw: RawVariantInput, rules: RulesBundle) -> NormalizedVar
         xpert_xdr_target=xpert_xdr_target,
         borderline_rif_mutation=is_borderline,
         is_complete_deletion=raw.is_complete_deletion,
+        vcf_filter_failed=raw.vcf_filter_failed,
         warnings=sorted(set(warnings)),
     )
 
