@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from tbscape.epistasis_engine import RESISTANCE_CALLS
+from tbscape._clinical import is_active_deletion
+from tbscape.epistasis_engine import NON_CALLABLE_TIERS, RESISTANCE_CALLS
 from tbscape.models import (
     CompensatoryCall,
     DeletionCall,
@@ -29,10 +30,14 @@ def score_compensatory_variants(
     primary_r_genes = {
         var.gene
         for var in graded_variants
-        if var.base_call in RESISTANCE_CALLS and var.heteroresistance_tier != "FILTERED_NOISE"
+        if var.heteroresistance_tier not in NON_CALLABLE_TIERS
+        and (
+            var.base_call in RESISTANCE_CALLS
+            or any(var.call_for_drug(d) in RESISTANCE_CALLS for d in var.drugs)
+        )
     }
     for gene, del_call in deletions.items():
-        if del_call.classification in ("COMPLETE_GENE_DELETION", "PARTIAL_LARGE_DELETION"):
+        if is_active_deletion(del_call):
             primary_r_genes.add(gene)
 
     grouped: dict[str, list[CompensatoryCall]] = {}
@@ -41,7 +46,7 @@ def score_compensatory_variants(
     for var in graded_variants:
         if var.gene not in paired_reqs:
             continue
-        if var.heteroresistance_tier == "FILTERED_NOISE":
+        if var.heteroresistance_tier in NON_CALLABLE_TIERS:
             continue
 
         hgvs = var.who_hgvs or "unknown"
@@ -129,7 +134,7 @@ def has_eis_promoter_lof_epistasis_candidate(
     lof_consequences = set(rules.who_expert_rules["lof_consequences"])
     has_promoter_r = any(
         var.gene == "eis"
-        and var.heteroresistance_tier != "FILTERED_NOISE"
+        and var.heteroresistance_tier not in NON_CALLABLE_TIERS
         and var.consequence == "promoter"
         and any(var.call_for_drug(d) in RESISTANCE_CALLS for d in var.drugs)
         for var in graded_variants
@@ -138,7 +143,7 @@ def has_eis_promoter_lof_epistasis_candidate(
         return False
     has_cds_lof = any(
         var.gene == "eis"
-        and var.heteroresistance_tier != "FILTERED_NOISE"
+        and var.heteroresistance_tier not in NON_CALLABLE_TIERS
         and var.consequence in lof_consequences
         for var in graded_variants
     )
