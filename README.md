@@ -5,13 +5,13 @@ TBScape is an offline Python CLI and library that audits *Mycobacterium tubercul
 - Author: Benny Alexander Maisa, Department of Medicine, Faculty of Medicine, Universitas Negeri Padang
 - License: MIT ([LICENSE](LICENSE))
 - Reference genome: *M. tuberculosis* H37Rv (`NC_000962.3` / `AL123456.3`, 4,411,532 bp)
-- Mutation standard: WHO *Catalogue of mutations in M. tuberculosis complex and their association with drug resistance* (2nd edition, 2023)
+- Mutation standard: WHO *Catalogue of mutations in M. tuberculosis complex and their association with drug resistance* (3rd edition, 2026; single-catalog legacy compatibility with 2nd edition, 2023)
 
 ## Scope and Limitations
 
 TBScape serves research and surveillance auditing. The software does not replace phenotypic drug susceptibility testing (pDST), guide individual patient prescribing, or process nontuberculous mycobacteria (NTM) or plasmid-bearing non-MTBC organisms. It performs no read alignment, de novo assembly, core-genome alignment, or phylogenetic inference.
 
-For standalone VCF inputs without `INFO/WHO_GROUP` tags, native grading covers Tier 1 LoF rules and borderline `rpoB` markers. Full offline SNP and missense WHO grading on raw VCFs requires supplying `who_catalogue_v2.tsv.gz` externally via `scripts/build_rules.py --who-catalogue`. The WHO Catalogue v2 is licensed under **CC BY-NC-SA 3.0 IGO** and is **not** redistributed inside this MIT-licensed repository.
+For standalone VCF inputs without `INFO/WHO_GROUP` tags, native grading covers Tier 1 LoF rules and borderline `rpoB` markers. Full offline SNP and missense WHO grading on raw VCFs requires supplying a single local catalog (`who_catalogue_v3.tsv.gz` primary, or legacy `who_catalogue_v2.tsv.gz`) externally via `scripts/build_rules.py --who-catalogue`. WHO Mutation Catalogues are licensed under **CC BY-NC-SA 3.0 IGO** and are **not** redistributed inside this MIT-licensed repository.
 
 Companion `--vcf` (`audit`) and `--vcf-dir` (`batch`) options enrich pre-annotated inputs (such as `TB-Profiler` JSONs) with exact read-level VCF metrics (`mean_bq = QA/AO`, `mean_mq = MQM`, `qual`, `SAF`/`SAR`). Standalone `-f vcf` mode expects VCFs pre-annotated with `INFO/GENE` and `HGVS`; TBScape does not perform full variant-effect annotation.
 
@@ -54,12 +54,12 @@ uv sync --extra ui
 ### Container (Docker, Podman, or Apptainer)
 
 ```bash
-docker build -t tbscape:1.0.1 .
-docker run --rm tbscape:1.0.1 --version
+docker build -t tbscape:1.1.0 .
+docker run --rm tbscape:1.1.0 --version
 
 # Drop-in rootless alternative:
-podman build -t tbscape:1.0.1 .
-podman run --rm tbscape:1.0.1 --version
+podman build -t tbscape:1.1.0 .
+podman run --rm tbscape:1.1.0 --version
 ```
 
 The OCI image also runs on HPC clusters via Apptainer/Singularity once built or pulled from a container registry.
@@ -106,11 +106,11 @@ Exit codes: `0` completed (including samples flagged `FAIL_QC`), `2` CLI or miss
 
 ## Validation Summary
 
-- Automated test suite: `uv run pytest -v --cov=tbscape --cov-report=term-missing` (`67` tests, `90%` line coverage across `15` source modules, covering rule integrity, `20` H37Rv-verified synthetic edge cases in `tests/fixtures/`, parser/CLI contracts, VCF enrichment, deletion confidence, and regression checks).
-- Multi-cohort evaluation (`v1.0.0`, rule bundle `2027.01.0`, manifest SHA-256 `b3185ad727f6`, `N = 1,020` public MTBC WGS runs; `N = 1,019` excluding technical replica `ERR13290877`):
+- Automated test suite: `uv run pytest -v --cov=tbscape --cov-report=term-missing` (`83` tests, `90%` line coverage across `16` source modules, covering rule integrity, `20` H37Rv-verified synthetic edge cases in `tests/fixtures/`, parser/CLI contracts, VCF enrichment, deletion confidence, epistasis pigeonhole rules, per-drug WHO isolation, security controls, and regression checks).
+- Historical multi-cohort evaluation (`v1.0.0`, rule bundle `2027.01.0`, manifest SHA-256 `b3185ad727f6`, WHO 2nd edition, `N = 1,020` public MTBC WGS runs; `N = 1,019` excluding technical replica `ERR13290877`):
   - Clinical pDST (`n = 465` max across `14` drugs): statistically equivalent to `TB-Profiler v6.6.4` on identical upstream variants across all `14` drugs (exact McNemar `p >= 0.50`). Sensitivity ranged from `90.7%–97.6%` on first-line drugs (rifampicin `94.6%` / `95.5%`, `κ = 0.9016`) down to `10.0%–37.2%` on newer BPaLM drugs (bedaquiline `35.0%`, linezolid `37.2%`, clofazimine `16.7%`, delamanid `10.0%`; pretomanid pDST unavailable; capreomycin `n = 3` resistant).
   - `Rv0678`–`mmpL5` epistasis: reclassified `8 / 8` isolates from one clonal sublineage `4.11` cluster (`3 / 3` CRyPTIC isolates with pDST tested BDQ/CFZ-susceptible; `piezo 0.10.2` without epistasis override produced `3` extra false positives per drug). Ambiguous/heterogeneous and natural `lineage 1.1.1.1` double-mutant branches were not observed clinically and remain verified on synthetic edge cases.
-  - Companion VCF enrichment and deletions: populated `mean_bq` (`QA/AO`) for `60,132 / 62,348` variants (`96.45%`); identified `11` Tier 1 gene-level deletions across `9` unique strains (`2` complete `fbiD` deletions tested `DLM=S`), while `11 / 17` (`64.7%`) partial deletions `>= 50 bp` were missed by region-mean BED files alone (`1,009 / 1,020` runs).
+  - Companion VCF enrichment and deletions: populated `mean_bq` (`QA/AO`) for `60,132 / 62,348` variants (`96.45%`); identified `11` Tier 1 gene-level deletions across `9` unique strains (`2` complete `fbiD` deletions tested `DLM=S`), while `11 / 17` (`64.7%`) partial deletions `>= 50 bp` were missed by region-mean BED files alone (`1,009 / 1,020` runs). Per-base partial deletion calling applies `max(50 bp, 10% CDS)` (e.g., `223 bp` in `katG`, `258 bp` in `fbiC`, `290 bp` in `mmpL5`).
   - Diagnostic auditing: `125` Xpert Ultra/XDR escapes (`124` at `N = 1,019`), `88` BPaLM blind spots, `195` compensatory variants, and `994 / 1,020` (`97.45%`) Xpert Ultra `rpoB` agreement with `MTBGT` plus `8` VCF-verified RRDR mutations absent from the `MTBGT` probe table (`2 / 3` with pDST were `RIF=R`; `1` `p.Asp435Ala` was `RIF=S`).
   - Performance: real-world batch (`N = 1,020` with companion VCFs, `mosdepth` loading, JSON, and CSV export) finished in `120.6 s` (`243.66 MiB` peak RSS); separate synthetic in-memory scaling (`N = 1,523`, no VCF/`mosdepth` I/O) ran in `0.57 s` engine time (`0.79 s` with export, `6.80 MiB` peak Python memory).
 - Full 14-drug table and limitations: [docs/validation_report.md](docs/validation_report.md) and [docs/benchmarks/synthetic_scaling.md](docs/benchmarks/synthetic_scaling.md).

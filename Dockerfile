@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 LABEL org.opencontainers.image.title="TBScape" \
       org.opencontainers.image.description="Deterministic, offline MTBC WGS diagnostic-escape and epistasis auditor." \
-      org.opencontainers.image.version="1.0.1" \
+      org.opencontainers.image.version="1.1.0" \
       org.opencontainers.image.source="https://github.com/alexmaisa/tbscape" \
       org.opencontainers.image.licenses="MIT"
 

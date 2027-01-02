@@ -25,11 +25,13 @@ three open-access publications (not redistributed raw inside this MIT repository
 ## External pDST Comparison (`scripts/compare_pdst.py`)
 
 After formatting matched rows into `runs/pdst_truth.csv`
-(`accession_id,rifampicin,bedaquiline,...`):
+(`accession_id,rifampicin,bedaquiline,...`), evaluate 14-drug calls from audit JSON files
+(`--tbscape-json-dir`) or raw inputs (`--tbscape-input-dir`, supporting optional `--vcf-dir`
+and `--mosdepth-dir`) because `tbscape_master.csv` does not carry per-drug `drug_*` columns:
 
 ```bash
 uv run python scripts/compare_pdst.py \
-  --tbscape-csv runs/tbscape_master.csv \
+  --tbscape-json-dir runs/audits_json \
   --pdst-table runs/pdst_truth.csv \
   --output-json runs/tbscape_vs_pdst.json
 ```

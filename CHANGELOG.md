@@ -4,6 +4,73 @@ All notable changes to TBScape appear in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2027-01-02
+
+Minor release updating the primary mutation standard to WHO Mutation Catalogue 3rd edition
+(November 2026), advancing `OUTPUT_SCHEMA_VERSION` to `"1.2.0"` (additive JSON fields), and
+upgrading the rules bundle to `2027.01.1` (manifest SHA-256 `c9e87afdf072`).
+
+### Added
+- Primary WHO Mutation Catalogue 3rd edition (2026) reference in `rules/who_expert_rules.yaml`
+  and single-file loader priority (`who_catalogue_v3.tsv.gz`, `who_catalogue.tsv.gz`, legacy
+  `who_catalogue_v2.tsv.gz`) with per-drug WHO group parsing in `rules_loader.py` and
+  `--who-catalogue-version` in `scripts/build_rules.py`.
+- Additive JSON fields `drug_who_groups`, `drug_base_calls`, and `EpistasisOutcome.ambiguous_drugs`
+  (`OUTPUT_SCHEMA_VERSION = "1.2.0"`).
+- Optional `--xdr-lod` sensitivity override in `tbscape audit` (validated finite in `[0.0, 1.0]`).
+- Support for gzipped `*.vcf.gz` and `*.regions.bed.gz` inputs, multi-allelic VCF splitting,
+  `INFO/AD_ALT` fallback, and companion VCF enrichment (`--vcf-dir`) in `scripts/compare_pdst.py`.
+- Audit transparency warnings: `RESISTANCE_VARIANT_FILTERED_AS_NOISE`,
+  `CUMULATIVE_SUBLOD_UNPHASED_ASSUMPTION`, `ASSAY_LOD_UNVERIFIED_MISSING_VAF`,
+  `PARTIAL_DELETION_AUDIT_LIMITED_REGION_BED`, and `EIS_PROMOTER_LOF_EPISTASIS_CANDIDATE`.
+- Focused regression suites `tests/unit/test_v1_1_0_biology_regressions.py` and
+  `tests/unit/test_v1_1_0_io_and_security.py`.
+
+### Fixed
+- BPaLM Tier 1 large deletions and variant-level SV deletions now emit
+  `ASSAY_BLIND_SPOT_BPALM` while respecting `Rv0678` epistasis overrides.
+- `Rv0678` deletion and partial `mmpL5`/`mmpS5` deletion handling now enforce pigeonhole
+  non-disjointness with clonal double-mutant specificity preservation, `atpE` plus ambiguous
+  `mmpL5` clofazimine propagation, independent non-`Rv0678` resistance preservation,
+  `mmpS5`-only clinical evidence caveats, and `primary_call = "EPISTATICALLY_SUSCEPTIBLE"`.
+- Per-drug WHO grades remain isolated on multi-drug variants across `TB-Profiler` JSON/TXT
+  and local WHO catalogue loaders; Tier 1 LoF upgrades touch only `who_group in (None, 3)` so
+  explicit Group 4/5 benign calls stay intact.
+- Consequence normalization covers `ablation`/`exon_loss`, `initiator_codon`, `downstream`,
+  `intergenic`, and `non_coding`, alongside boundary-spanning indel probe overlap, sub-LoD
+  neutral probe-shift gating, globally neutral checks, `rpoA`/`rpoC` exclusion from diagnostics
+  and `primary_call`, noise-filtered `borderline_rif_mutation` gating, and coding/indel HGVS
+  position inference.
+- `major_min_dp` dropped from `20` to `10` (`2027.01.1`) to remove the non-monotonic
+  `10-19x` major-variant discontinuity.
+- Canonical H37Rv codon disambiguation protects `rpoB` `507-533` and `gyrB` `531-544`;
+  RefSeq locus-tag normalization, `other_variants` drug scoping, `bpalm_who_group` consistency,
+  and SV/`start_lost` coverage in `large_del_lof_flag` round out normalization and export.
+- `mosdepth` processing filters non-MTBC contigs, rejects negative depths, scans the 3'-tail
+  sliding window, scopes `overlaps_probe_window` to low-depth CDS bases, guards the raw-depth
+  fallback, and deduplicates per-gene profiles.
+- `scripts/compare_pdst.py` no longer assumes bedaquiline susceptibility on non-`Rv0678`
+  candidates, `scripts/compare_mtbgt.py` replaces the ambiguous `"neg"` substring match, and
+  all script JSON writers enforce `allow_nan=False`.
+
+### Changed
+- Extracted shared helpers across `coverage_auditor.py`, `mosdepth_loader.py`,
+  `vcf_enricher.py`, `parsers.py`, `scripts/_refseq_specs.py`, and `scripts/_pdst_metrics.py`
+  so every source module and script remains under 400 lines without breaking existing imports.
+- `TIER_2_PUTATIVE_COMPENSATORY` notes now state single-isolate homoplasy limitations.
+- Dropped unused `bam` (`pysam`) optional dependency from `pyproject.toml`, switched
+  `Dockerfile` to direct `/app/.venv/bin/tbscape` execution, broadened WHO catalogue exclusions
+  to `who_catalogue*.tsv.gz`, and enabled a post-core UI security test step in CI.
+
+### Security
+- Control-character (`CWE-117`) and 200-char length checks now guard `validate_sample_id()`.
+- `read_text_bounded()` reads directly up to `max_bytes + 1` (FIFO/TOCTOU safe),
+  `sanitize_csv_cell()` strips leading whitespace before checking formula prefixes, JSON
+  loaders reject `NaN`/`Inf` constants, and CLI rejects invalid `--ultra-lod`/`--xdr-lod`.
+- `rules_loader.py` blocks escaping symlinks and wraps YAML/JSON/CSV failures as exit code `3`.
+- Rule downloads enforce HTTPS-only redirects under a `100 MiB` ceiling, while Streamlit caps
+  aggregate batch uploads at `250 MiB`, allows `.vcf.gz`, and deduplicates colliding sample IDs.
+
 ## [1.0.1] - 2027-01-02
 
 ### Security
